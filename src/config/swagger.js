@@ -36,27 +36,19 @@ const swaggerDefinition = {
             User: {
                 type: 'object',
                 properties: {
-                    id: {
-                        type: 'string',
-                        example: 'USR12345',
-                    },
-                    firstName: {
-                        type: 'string',
-                        example: 'John',
-                    },
-                    lastName: {
-                        type: 'string',
-                        example: 'Smith',
-                    },
-                    email: {
-                        type: 'string',
-                        format: 'email',
-                        example: 'john@example.com',
-                    },
+
+                    _id: { type: 'string' },
+                    displayName: { type: 'string' },
+                    username: { type: 'string' },
+                    email: { type: 'string', format: 'email' },
                     role: {
-                        type: 'string',
-                        example: 'user',
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string', enum: ['admin', 'user'] },
+                        },
                     },
+                    createdAt: { type: 'string', format: 'date-time' },
+                    updatedAt: { type: 'string', format: 'date-time' },
                 },
             },
 
