@@ -1,6 +1,12 @@
 
 <%- include('partials/header') %>
 
+<%
+    const isAdmin = typeof sessionUser !== 'undefined'
+        && sessionUser
+        && sessionUser.role === 'admin';
+%>
+
 <link rel="stylesheet" href="/css/utilities/bookings-dashboard.css">
 
 <main class="bookings-admin-page">
@@ -10,14 +16,19 @@
         <div class="bookings-hero-content">
             <div>
                 <span class="bookings-hero-label">
-                    Kizuna Rail Administration
+                    <%= isAdmin ? 'Kizuna Rail Administration' : 'Kizuna Rail Passenger Portal' %>
                 </span>
 
-                <h1><%= title %></h1>
+                <h1><%= isAdmin ? title : 'My Bookings' %></h1>
 
                 <p>
-                    Monitor reservations and passenger information
-                    across your railway journeys.
+                    <% if (isAdmin) { %>
+                        Monitor reservations and passenger information
+                        across your railway journeys.
+                    <% } else { %>
+                        View your reservations, review travel details,
+                        and keep track of your booking history.
+                    <% } %>
                 </p>
             </div>
 
@@ -34,11 +45,11 @@
     <!-- Booking statistics -->
     <section
         class="bookings-overview"
-        aria-label="Booking statistics"
+        aria-label="<%= isAdmin ? 'Booking statistics' : 'My booking statistics' %>"
     >
         <article class="bookings-stat-card">
             <span class="bookings-stat-label">
-                Total Bookings
+                <%= isAdmin ? 'Total Bookings' : 'My Bookings' %>
             </span>
 
             <strong
@@ -63,15 +74,20 @@
         </article>
     </section>
 
-    <!-- Bookings records -->
+    <!-- Booking records -->
     <section class="bookings-section">
 
         <header class="bookings-section-header">
             <div>
-                <h2>Booking Records</h2>
+                <h2><%= isAdmin ? 'Booking Records' : 'My Booking History' %></h2>
 
                 <p>
-                    Review reservations and their travel details.
+                    <% if (isAdmin) { %>
+                        Review reservations and their travel details.
+                    <% } else { %>
+                        Review your reservations and the travel details
+                        associated with them.
+                    <% } %>
                 </p>
             </div>
 
@@ -79,10 +95,65 @@
                 type="search"
                 id="bookings-search"
                 class="bookings-search"
-                placeholder="Search bookings..."
-                aria-label="Search bookings"
+                placeholder="<%= isAdmin ? 'Search all bookings...' : 'Search my bookings...' %>"
+                aria-label="<%= isAdmin ? 'Search all bookings' : 'Search my bookings' %>"
             >
         </header>
+
+        <!-- Booking filters -->
+        <div
+            class="bookings-filters"
+            aria-label="<%= isAdmin ? 'Filter bookings' : 'Filter my bookings' %>"
+        >
+            <div class="bookings-filter-field">
+                <label for="bookings-ticket-class-filter">
+                    Ticket Class
+                </label>
+
+                <select
+                    id="bookings-ticket-class-filter"
+                    class="bookings-filter-control"
+                >
+                    <option value="">
+                        All ticket classes
+                    </option>
+                </select>
+            </div>
+
+            <div class="bookings-filter-field">
+                <label for="bookings-start-date">
+                    Booking Date From
+                </label>
+
+                <input
+                    type="date"
+                    id="bookings-start-date"
+                    class="bookings-filter-control"
+                >
+            </div>
+
+            <div class="bookings-filter-field">
+                <label for="bookings-end-date">
+                    Booking Date To
+                </label>
+
+                <input
+                    type="date"
+                    id="bookings-end-date"
+                    class="bookings-filter-control"
+                >
+            </div>
+
+            <div class="bookings-filter-actions">
+                <button
+                    type="button"
+                    id="bookings-clear-filters"
+                    class="bookings-clear-filters"
+                >
+                    Clear Filters
+                </button>
+            </div>
+        </div>
 
         <!-- Loading state -->
         <div
@@ -93,7 +164,8 @@
             <h3>Loading bookings</h3>
 
             <p>
-                Please wait while we retrieve the reservation records.
+                Please wait while we retrieve
+                <%= isAdmin ? 'the reservation records' : 'your reservations' %>.
             </p>
         </div>
 
@@ -115,16 +187,38 @@
             </button>
         </div>
 
-        <!-- Empty state -->
+        <!-- Empty state when no bookings exist -->
         <div
             id="bookings-empty"
             class="bookings-state"
             hidden
         >
-            <h3>No bookings yet</h3>
+            <h3>
+                <%= isAdmin ? 'No bookings yet' : 'You have no bookings yet' %>
+            </h3>
 
             <p>
-                New reservations will appear here when customers make bookings.
+                <% if (isAdmin) { %>
+                    New reservations will appear here when customers make bookings.
+                <% } else { %>
+                    Your reservations will appear here after you complete
+                    a booking with your account email address.
+                <% } %>
+            </p>
+        </div>
+
+        <!-- Empty state when filters return no bookings -->
+        <div
+            id="bookings-filter-empty"
+            class="bookings-state"
+            hidden
+        >
+            <h3>No bookings match these filters</h3>
+
+            <p>
+                Try changing the ticket class or booking date range,
+                or clear the filters to view
+                <%= isAdmin ? 'all bookings' : 'your bookings' %>.
             </p>
         </div>
 
@@ -158,12 +252,11 @@
                         <th>Passengers</th>
                         <th>Booking Date</th>
 
-                        <th
-                            id="bookings-actions-heading"
-                            hidden
-                        >
-                            Actions
-                        </th>
+                        <% if (isAdmin) { %>
+                            <th id="bookings-actions-heading">
+                                Actions
+                            </th>
+                        <% } %>
                     </tr>
                 </thead>
 
@@ -246,181 +339,185 @@
 
         <td data-field="created-at"></td>
 
-        <td class="booking-actions-cell" hidden>
-            <div class="booking-actions">
-                <button
-                    type="button"
-                    class="booking-edit-button"
-                    data-action="edit"
-                >
-                    Edit
-                </button>
+        <% if (isAdmin) { %>
+            <td class="booking-actions-cell">
+                <div class="booking-actions">
+                    <button
+                        type="button"
+                        class="booking-edit-button"
+                        data-action="edit"
+                    >
+                        Edit
+                    </button>
 
-                <button
-                    type="button"
-                    class="booking-delete-button"
-                    data-action="delete"
-                >
-                    Delete
-                </button>
-            </div>
-        </td>
+                    <button
+                        type="button"
+                        class="booking-delete-button"
+                        data-action="delete"
+                    >
+                        Delete
+                    </button>
+                </div>
+            </td>
+        <% } %>
     </tr>
 </template>
 
-<!-- Administrator booking edit dialog -->
-<section
-    class="booking-edit-modal"
-    id="booking-edit-modal"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="booking-edit-title"
-    hidden
->
-    <div class="booking-edit-panel">
+<% if (isAdmin) { %>
+    <!-- Administrator booking edit dialog -->
+    <section
+        class="booking-edit-modal"
+        id="booking-edit-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booking-edit-title"
+        hidden
+    >
+        <div class="booking-edit-panel">
 
-        <header class="booking-edit-header">
-            <div>
-                <span class="bookings-hero-label">
-                    Kizuna Rail Administration
-                </span>
-
-                <h2 id="booking-edit-title">
-                    Edit Booking
-                </h2>
-
-                <p>
-                    Update the reservation and passenger information.
-                </p>
-            </div>
-
-            <button
-                type="button"
-                class="booking-modal-close"
-                id="booking-edit-close"
-                aria-label="Close edit form"
-            >
-                &times;
-            </button>
-        </header>
-
-        <div
-            class="booking-form-error"
-            id="booking-form-error"
-            role="alert"
-            hidden
-        ></div>
-
-        <form id="booking-edit-form">
-
-            <div class="booking-reference-display">
-                <span>Booking Reference</span>
-
-                <strong id="booking-edit-reference"></strong>
-            </div>
-
-            <div class="booking-form-grid">
-
-                <div class="booking-form-field">
-                    <label for="booking-edit-schedule">
-                        Schedule ID
-                    </label>
-
-                    <input
-                        type="number"
-                        id="booking-edit-schedule"
-                        name="scheduleId"
-                        min="1"
-                        step="1"
-                        required
-                    >
-                </div>
-
-                <div class="booking-form-field">
-                    <label for="booking-edit-trip">
-                        Trip ID
-                    </label>
-
-                    <input
-                        type="text"
-                        id="booking-edit-trip"
-                        name="tripId"
-                        required
-                    >
-                </div>
-
-                <div class="booking-form-field">
-                    <label for="booking-edit-ticket">
-                        Ticket Class
-                    </label>
-
-                    <input
-                        type="text"
-                        id="booking-edit-ticket"
-                        name="ticketClass"
-                        required
-                    >
-                </div>
-
-                <div class="booking-form-field">
-                    <label for="booking-edit-day">
-                        Travel Day
-                    </label>
-
-                    <input
-                        type="date"
-                        id="booking-edit-day"
-                        name="selectedDay"
-                        required
-                    >
-                </div>
-
-            </div>
-
-            <div class="booking-passengers-heading">
+            <header class="booking-edit-header">
                 <div>
-                    <h3>Passengers</h3>
+                    <span class="bookings-hero-label">
+                        Kizuna Rail Administration
+                    </span>
+
+                    <h2 id="booking-edit-title">
+                        Edit Booking
+                    </h2>
 
                     <p>
-                        A booking must have between 1 and 8 passengers.
+                        Update the reservation and passenger information.
                     </p>
                 </div>
 
                 <button
                     type="button"
-                    id="booking-add-passenger"
-                    class="booking-add-passenger"
+                    class="booking-modal-close"
+                    id="booking-edit-close"
+                    aria-label="Close edit form"
                 >
-                    + Add Passenger
+                    &times;
                 </button>
-            </div>
+            </header>
 
             <div
-                id="booking-passenger-editor"
-                class="booking-passenger-editor"
+                class="booking-form-error"
+                id="booking-form-error"
+                role="alert"
+                hidden
             ></div>
 
-            <footer class="booking-edit-footer">
-                <button
-                    type="button"
-                    id="booking-edit-cancel"
-                    class="booking-cancel-button"
-                >
-                    Cancel
-                </button>
+            <form id="booking-edit-form">
 
-                <button
-                    type="submit"
-                    id="booking-edit-save"
-                    class="booking-save-button"
-                >
-                    Save Changes
-                </button>
-            </footer>
+                <div class="booking-reference-display">
+                    <span>Booking Reference</span>
 
-        </form>
-    </div>
-</section>
+                    <strong id="booking-edit-reference"></strong>
+                </div>
+
+                <div class="booking-form-grid">
+
+                    <div class="booking-form-field">
+                        <label for="booking-edit-schedule">
+                            Schedule ID
+                        </label>
+
+                        <input
+                            type="number"
+                            id="booking-edit-schedule"
+                            name="scheduleId"
+                            min="1"
+                            step="1"
+                            required
+                        >
+                    </div>
+
+                    <div class="booking-form-field">
+                        <label for="booking-edit-trip">
+                            Trip ID
+                        </label>
+
+                        <input
+                            type="text"
+                            id="booking-edit-trip"
+                            name="tripId"
+                            required
+                        >
+                    </div>
+
+                    <div class="booking-form-field">
+                        <label for="booking-edit-ticket">
+                            Ticket Class
+                        </label>
+
+                        <input
+                            type="text"
+                            id="booking-edit-ticket"
+                            name="ticketClass"
+                            required
+                        >
+                    </div>
+
+                    <div class="booking-form-field">
+                        <label for="booking-edit-day">
+                            Travel Day
+                        </label>
+
+                        <input
+                            type="date"
+                            id="booking-edit-day"
+                            name="selectedDay"
+                            required
+                        >
+                    </div>
+
+                </div>
+
+                <div class="booking-passengers-heading">
+                    <div>
+                        <h3>Passengers</h3>
+
+                        <p>
+                            A booking must have between 1 and 8 passengers.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        id="booking-add-passenger"
+                        class="booking-add-passenger"
+                    >
+                        + Add Passenger
+                    </button>
+                </div>
+
+                <div
+                    id="booking-passenger-editor"
+                    class="booking-passenger-editor"
+                ></div>
+
+                <footer class="booking-edit-footer">
+                    <button
+                        type="button"
+                        id="booking-edit-cancel"
+                        class="booking-cancel-button"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="submit"
+                        id="booking-edit-save"
+                        class="booking-save-button"
+                    >
+                        Save Changes
+                    </button>
+                </footer>
+
+            </form>
+        </div>
+    </section>
+<% } %>
 
 <script src="/js/bookings-dashboard.js" defer></script>
 

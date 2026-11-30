@@ -151,6 +151,85 @@
     box-shadow: 0 0 0 3px rgba(18, 60, 105, 0.1);
 }
 
+/* Booking filters */
+.bookings-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 1rem;
+    padding: 1.4rem 1.5rem;
+    background: #fafbfd;
+    border-bottom: 1px solid #e8edf2;
+}
+
+.bookings-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.bookings-filter-field label {
+    color: #52677b;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.bookings-filter-control {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid #d6e0e9;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #0a2544;
+    font: inherit;
+    font-size: 0.9rem;
+    outline: none;
+}
+
+.bookings-filter-control:focus {
+    border-color: #123c69;
+    box-shadow: 0 0 0 3px rgba(18, 60, 105, 0.1);
+}
+
+.bookings-filter-control:disabled {
+    background: #edf1f5;
+    color: #718096;
+    cursor: wait;
+}
+
+.bookings-filter-actions {
+    display: flex;
+    align-items: end;
+}
+
+.bookings-clear-filters {
+    min-height: 44px;
+    padding: 0.7rem 1rem;
+    border: 1px solid #123c69;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #123c69;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.bookings-clear-filters:hover:not(:disabled) {
+    background: #123c69;
+    color: #ffffff;
+}
+
+.bookings-clear-filters:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 /* Table */
 .bookings-table-wrapper {
     width: 100%;
@@ -345,60 +424,6 @@
 .bookings-page-number:focus-visible {
     outline: 3px solid #f4c542;
     outline-offset: 3px;
-}
-
-/* Mobile layout */
-@media (max-width: 650px) {
-    .bookings-admin-page {
-        width: 94%;
-        padding-top: 1.5rem;
-    }
-
-    .bookings-hero {
-        padding: 1.6rem;
-    }
-
-    .bookings-hero-content {
-        align-items: flex-start;
-    }
-
-    .bookings-refresh {
-        width: 100%;
-    }
-
-    .bookings-overview {
-        grid-template-columns: 1fr;
-        gap: 0.8rem;
-    }
-
-    .bookings-stat-card {
-        padding: 1.2rem;
-    }
-
-    .bookings-section-header {
-        padding: 1.2rem;
-    }
-
-    .bookings-search {
-        width: 100%;
-    }
-}
-
-@media (max-width: 480px) {
-    .bookings-pagination {
-        gap: 0.6rem;
-        padding: 1rem;
-    }
-
-    .bookings-pagination > button {
-        min-width: 85px;
-        padding: 0.65rem 0.75rem;
-    }
-
-    .bookings-page-number {
-        min-width: 2.25rem;
-        min-height: 2.25rem;
-    }
 }
 
 /* Administrator booking actions */
@@ -718,6 +743,11 @@
 }
 
 /* Keyboard accessibility */
+.bookings-refresh:focus-visible,
+.bookings-search:focus-visible,
+.bookings-filter-control:focus-visible,
+.bookings-clear-filters:focus-visible,
+.bookings-error button:focus-visible,
 .booking-actions button:focus-visible,
 .booking-edit-footer button:focus-visible,
 .booking-add-passenger:focus-visible,
@@ -727,8 +757,70 @@
     outline-offset: 3px;
 }
 
-/* Mobile edit layout */
+/* Tablet layout */
+@media (max-width: 900px) {
+    .bookings-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .bookings-filter-actions {
+        grid-column: 1 / -1;
+    }
+
+    .bookings-clear-filters {
+        width: 100%;
+    }
+}
+
+/* Mobile layout */
 @media (max-width: 650px) {
+    .bookings-admin-page {
+        width: 94%;
+        padding-top: 1.5rem;
+    }
+
+    .bookings-hero {
+        padding: 1.6rem;
+    }
+
+    .bookings-hero-content {
+        align-items: flex-start;
+    }
+
+    .bookings-refresh {
+        width: 100%;
+    }
+
+    .bookings-overview {
+        grid-template-columns: 1fr;
+        gap: 0.8rem;
+    }
+
+    .bookings-stat-card {
+        padding: 1.2rem;
+    }
+
+    .bookings-section-header {
+        padding: 1.2rem;
+    }
+
+    .bookings-search {
+        width: 100%;
+    }
+
+    .bookings-filters {
+        grid-template-columns: 1fr;
+        padding: 1.2rem;
+    }
+
+    .bookings-filter-actions {
+        grid-column: auto;
+    }
+
+    .bookings-clear-filters {
+        width: 100%;
+    }
+
     .booking-edit-modal {
         align-items: flex-start;
         padding: 0.75rem;
@@ -754,5 +846,26 @@
 
     .booking-edit-footer button {
         width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .bookings-pagination {
+        gap: 0.6rem;
+        padding: 1rem;
+    }
+
+    .bookings-pagination > button {
+        min-width: 85px;
+        padding: 0.65rem 0.75rem;
+    }
+
+    .bookings-page-number {
+        min-width: 2.25rem;
+        min-height: 2.25rem;
+    }
+
+    .bookings-state {
+        padding: 2.2rem 1rem;
     }
 }

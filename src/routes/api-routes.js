@@ -36,6 +36,7 @@ import {
     getAllTicketClasses,
     getTicketClassesForDay
 } from '../controllers/ticket-classes.js';
+
 import usersRoutes from './users.js';
 
 import {
@@ -397,7 +398,7 @@ router.put(
  *   get:
  *     tags: [Bookings]
  *     summary: Get paginated bookings
- *     description: Admins see all bookings; regular users see bookings containing their passenger email.
+ *     description: Admins see all bookings; regular users see bookings containing their passenger email. Optional filters are applied before pagination.
  *     security:
  *       - sessionAuth: []
  *     parameters:
@@ -412,14 +413,38 @@ router.put(
  *       - in: query
  *         name: limit
  *         required: false
- *         description: Number of bookings per page.
+ *         description: Number of bookings per page. The dashboard uses 10.
  *         schema:
  *           type: integer
  *           minimum: 1
  *           default: 10
+ *           example: 10
+ *       - in: query
+ *         name: ticketClass
+ *         required: false
+ *         description: Filter bookings by ticket class.
+ *         schema:
+ *           type: string
+ *         example: First Class
+ *       - in: query
+ *         name: startDate
+ *         required: false
+ *         description: Include bookings created on or after this date.
+ *         schema:
+ *           type: string
+ *           format: date
+ *         example: '2026-11-01'
+ *       - in: query
+ *         name: endDate
+ *         required: false
+ *         description: Include bookings created on or before this date, including the entire day.
+ *         schema:
+ *           type: string
+ *           format: date
+ *         example: '2026-11-30'
  *     responses:
  *       200:
- *         description: Paginated bookings retrieved successfully.
+ *         description: Paginated and filtered bookings retrieved successfully.
  *         content:
  *           application/json:
  *             schema:
@@ -445,7 +470,7 @@ router.put(
  *                   type: boolean
  *                   example: true
  *       400:
- *         description: Invalid pagination parameters.
+ *         description: Invalid pagination parameters, ticket class, date format, calendar date, or date range.
  *       401:
  *         description: Authentication required.
  *       403:

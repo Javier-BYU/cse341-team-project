@@ -628,6 +628,58 @@ const getAllBookings = async (req, res) => {
             });
         }
 
+        // Validate the optional ticket-class filter.
+        let ticketClass;
+
+        if (req.query.ticketClass !== undefined) {
+            if (
+                typeof req.query.ticketClass !== 'string' ||
+                !req.query.ticketClass.trim()
+            ) {
+                return res.status(400).json({
+                    error: 'Invalid ticket class filter.'
+                });
+            }
+
+            ticketClass = req.query.ticketClass.trim();
+        }
+
+        // Validate the optional booking start date.
+        let startDate;
+
+        if (req.query.startDate !== undefined) {
+            startDate = parseTravelDate(req.query.startDate);
+
+            if (!startDate) {
+                return res.status(400).json({
+                    error: 'Invalid start date. Use YYYY-MM-DD and provide a valid calendar date.'
+                });
+            }
+        }
+
+        // Validate the optional booking end date.
+        let endDate;
+
+        if (req.query.endDate !== undefined) {
+            endDate = parseTravelDate(req.query.endDate);
+
+            if (!endDate) {
+                return res.status(400).json({
+                    error: 'Invalid end date. Use YYYY-MM-DD and provide a valid calendar date.'
+                });
+            }
+
+            // Include bookings created at any time on the end date.
+            endDate.setUTCHours(23, 59, 59, 999);
+        }
+
+        // Prevent an invalid date range.
+        if (startDate && endDate && startDate > endDate) {
+            return res.status(400).json({
+                error: 'The start date cannot be later than the end date.'
+            });
+        }
+
         const isAdmin = user.role === 'admin';
 
         if (!isAdmin && !user.email) {
@@ -636,9 +688,13 @@ const getAllBookings = async (req, res) => {
             });
         }
 
+        // Apply filters before pagination and total calculation.
         const { bookings, total } = await getBookings({
             page,
             limit,
+            ticketClass,
+            startDate,
+            endDate,
             ...(isAdmin ? {} : { email: user.email })
         });
 
@@ -886,10 +942,15 @@ const getMyBookings = async (req, res) => {
     }
 };
 
-// Displays the bookings administration page.
+// Displays the bookings dashboard for administrators and regular users.
 const bookingsAdminPage = (req, res) => {
+    const sessionUser = req.session?.user;
+
     return res.render('bookings', {
-        title: 'Bookings Administration'
+        title: sessionUser?.role === 'admin'
+            ? 'Bookings Administration'
+            : 'My Bookings',
+        sessionUser
     });
 };
 
