@@ -1,12 +1,35 @@
+
 <%- include('./partials/header') %>
+
 <main class="content">
     <h1>Welcome to the Admin Dashboard</h1>
+
     <p>Welcome, <%= sessionUser.displayName %>.</p>
-    <p>
-        <a href="/trips-admin">Manage Scenic Trips</a>
-    </p>
+
+    <section aria-labelledby="management-heading">
+        <h2 id="management-heading">Management</h2>
+
+        <nav aria-label="Administration">
+            <ul>
+                <li>
+                    <a href="/trips-admin">Manage Scenic Trips</a>
+                </li>
+                <li>
+                    <a href="/admin/users">Manage Users</a>
+                </li>
+                <li>
+                    <a href="/bookings-admin">Manage Bookings</a>
+                </li>
+                <li>
+                    <a href="/schedules-admin">Manage Schedules</a>
+                </li>
+            </ul>
+        </nav>
+    </section>
+
     <form method="post" action="/logout">
         <button type="submit">Log out</button>
     </form>
 </main>
+
 <%- include('./partials/footer') %>

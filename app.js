@@ -39,6 +39,11 @@ app.use(session({
     }
 }));
 
+app.use((req, res, next) => {
+    res.locals.NODE_ENV = process.env.NODE_ENV || 'development';
+    next();
+});
+
 app.use(globalMiddleware);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use('/', routes);

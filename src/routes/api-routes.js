@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 
 import {
@@ -11,7 +12,8 @@ import {
 
 import {
     getAllStations,
-    getStationById
+    getStationById,
+    createStation
 } from '../controllers/stations.js';
 
 import {
@@ -25,13 +27,16 @@ import {
 import {
     getAllBookings,
     createBookingApi,
-    getMyBookings
+    getMyBookings,
+    updateBookingApi,
+    deleteBookingApi
 } from '../controllers/bookings.js';
 
 import {
     getAllTicketClasses,
     getTicketClassesForDay
 } from '../controllers/ticket-classes.js';
+
 import usersRoutes from './users.js';
 
 import {
@@ -39,159 +44,177 @@ import {
     requireApiRole
 } from '../middleware/auth.js';
 
+import {
+    getAllUsers,
+    updateUser,
+    deleteUser
+} from '../controllers/users.js';
+
 const router = Router();
 
 router.use('/users', usersRoutes);
 
 /**
  * @swagger
+ * /api/users:
+ *   get:
+ *     tags: [Users]
+ *     summary: Get users accessible to the logged-in administrator
+ *     security:
+ *       - sessionAuth: []
+ *     responses:
+ *       200:
+ *         description: Users retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 users:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/User'
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       500:
+ *         description: Failed to fetch users
+ */
+router.get('/users', requireApiRole('admin'), getAllUsers);
+
+/**
+ * @swagger
+ * /api/users/{id}:
+ *   put:
+ *     tags: [Users]
+ *     summary: Update a user account
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/User'
+ *     responses:
+ *       200:
+ *         description: User updated successfully
+ *       400:
+ *         description: Invalid user information
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Access forbidden
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to update user
+ *
+ *   delete:
+ *     tags: [Users]
+ *     summary: Delete a user account
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: User deleted successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to delete user
+ */
+router.put('/users/:id', requireApiLogin, updateUser);
+router.delete('/users/:id', requireApiRole('admin'), deleteUser);
+
+/**
+ * @swagger
  * /api/trips:
  *   get:
- *     tags:
- *       - Trips
+ *     tags: [Trips]
  *     summary: Get a paginated list of scenic trips
- *     description: Returns a page of scenic train trips.
  *     parameters:
  *       - in: query
  *         name: page
- *         required: false
- *         description: Page number (defaults to 1)
  *         schema:
  *           type: integer
  *           minimum: 1
  *           default: 1
  *       - in: query
  *         name: limit
- *         required: false
- *         description: Number of trips per page (defaults to 10)
  *         schema:
  *           type: integer
  *           minimum: 1
  *           default: 10
  *       - in: query
  *         name: region
- *         required: false
- *         description: Exact region to filter by
  *         schema:
  *           type: string
- *         example: central
  *       - in: query
  *         name: season
- *         required: false
- *         description: Exact best season to filter by
  *         schema:
  *           type: string
- *         example: autumn
  *       - in: query
  *         name: search
- *         required: false
- *         description: Case-insensitive literal search across trip names and descriptions
  *         schema:
  *           type: string
- *         example: mountain
  *     responses:
  *       200:
  *         description: A page of trips and pagination metadata
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 trips:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/Trip'
- *                 page:
- *                   type: integer
- *                   example: 1
- *                 limit:
- *                   type: integer
- *                   example: 10
- *                 total:
- *                   type: integer
- *                   example: 24
- *                 totalPages:
- *                   type: integer
- *                   example: 3
  *       400:
- *         description: Page and limit must be positive integers
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         description: Invalid pagination parameters
  *       500:
  *         description: Failed to fetch trips
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
  *
  *   post:
- *     tags:
- *       - Trips
+ *     tags: [Trips]
  *     summary: Add a new scenic train trip
- *     description: Creates and saves a new scenic train trip.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             $ref: '#/components/schemas/Trip'
- *           example:
- *             id: alpine-panorama
- *             name: Alpine Panorama Express
- *             description: A scenic railway journey through the Japanese Alps.
- *             region: Nagano
- *             startStation: Matsumoto
- *             endStation: Hakuba
- *             duration: 2 hours 30 minutes
- *             distance: 85.5
- *             highlights:
- *               - Mountain views
- *               - Alpine forests
- *             bestSeason: Spring and autumn
- *             operatingMonths: [4, 5, 6, 9, 10, 11]
- *             imageUrl: https://example.com/alpine-panorama.jpg
  *     responses:
  *       201:
  *         description: Trip created successfully
  *       400:
  *         description: Invalid trip information
  *       409:
- *         description: A trip with this ID already exists
+ *         description: Trip already exists
  *       500:
  *         description: Failed to create trip
  */
 router.get('/trips', getAllTrips);
 router.post('/trips', createTrip);
 
-
 /**
  * @swagger
  * /api/trips/available:
  *   get:
- *     tags:
- *       - Trips
+ *     tags: [Trips]
  *     summary: Get trips available for booking
- *     description: Returns scenic trips that have at least one active schedule.
  *     responses:
  *       200:
- *         description: A list of trips with active schedules
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 trips:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/Trip'
+ *         description: Available trips
  *       500:
  *         description: Failed to fetch available trips
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
  */
 router.get('/trips/available', getAvailableTrips);
 
@@ -199,10 +222,8 @@ router.get('/trips/available', getAvailableTrips);
  * @swagger
  * /api/trips/{id}:
  *   get:
- *     tags:
- *       - Trips
+ *     tags: [Trips]
  *     summary: Get a scenic trip by ID
- *     description: Returns one scenic train trip by its identifier.
  *     parameters:
  *       - in: path
  *         name: id
@@ -212,20 +233,12 @@ router.get('/trips/available', getAvailableTrips);
  *     responses:
  *       200:
  *         description: The requested trip
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Trip'
  *       404:
  *         description: Trip not found
- *       500:
- *         description: Failed to fetch trip
  *
  *   put:
- *     tags:
- *       - Trips
+ *     tags: [Trips]
  *     summary: Update a scenic trip
- *     description: Updates an existing trip. Admin access required.
  *     security:
  *       - sessionAuth: []
  *     parameters:
@@ -243,22 +256,16 @@ router.get('/trips/available', getAvailableTrips);
  *     responses:
  *       200:
  *         description: Trip updated successfully
- *       400:
- *         description: Invalid trip information
  *       401:
  *         description: Authentication required
  *       403:
  *         description: Admin access required
  *       404:
  *         description: Trip not found
- *       500:
- *         description: Failed to update trip
  *
  *   delete:
- *     tags:
- *       - Trips
+ *     tags: [Trips]
  *     summary: Delete a scenic trip
- *     description: Deletes an existing trip. Admin access required.
  *     security:
  *       - sessionAuth: []
  *     parameters:
@@ -276,34 +283,25 @@ router.get('/trips/available', getAvailableTrips);
  *         description: Admin access required
  *       404:
  *         description: Trip not found
- *       500:
- *         description: Failed to delete trip
  */
-
 router.get('/trips/:id', getTripById);
-
 router.put('/trips/:id', requireApiRole('admin'), updateTrip);
 router.delete('/trips/:id', requireApiRole('admin'), deleteTrip);
 
-
 /**
  * @swagger
- * /api/trips/{id}/schedules:
+ * /api/trips/{tripId}/schedules:
  *   get:
- *     tags:
- *       - Schedules
+ *     tags: [Schedules]
  *     summary: Get schedules for a trip
- *     description: Returns all schedules for a trip, optionally filtered by month.
  *     parameters:
  *       - in: path
- *         name: id
+ *         name: tripId
  *         required: true
  *         schema:
  *           type: string
  *       - in: query
  *         name: month
- *         required: false
- *         description: Calendar month number, from 1 to 12
  *         schema:
  *           type: integer
  *           minimum: 1
@@ -315,8 +313,6 @@ router.delete('/trips/:id', requireApiRole('admin'), deleteTrip);
  *         description: Invalid month
  *       404:
  *         description: No schedules found
- *       500:
- *         description: Server error
  */
 router.get('/trips/:tripId/schedules', (req, res) => {
     if (req.query.month !== undefined) {
@@ -329,28 +325,22 @@ router.get('/trips/:tripId/schedules', (req, res) => {
 /**
  * @swagger
  * /api/schedules:
+ *   get:
+ *     tags: [Schedules]
+ *     summary: Get all existing schedules
+ *     responses:
+ *       200:
+ *         description: A list of schedules
+ *
  *   post:
- *     tags:
- *       - Schedules
+ *     tags: [Schedules]
  *     summary: Create a train schedule
- *     description: Creates a new schedule for an existing scenic trip.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             $ref: '#/components/schemas/Schedule'
- *           example:
- *             id: 101
- *             tripId: alpine-panorama
- *             departureTime: "09:00"
- *             arrivalTime: "11:30"
- *             daysOfWeek:
- *               - Monday
- *               - Wednesday
- *               - Friday
- *             months: [4, 5, 6, 9, 10, 11]
- *             status: true
  *     responses:
  *       201:
  *         description: Schedule created successfully
@@ -358,34 +348,44 @@ router.get('/trips/:tripId/schedules', (req, res) => {
  *         description: Invalid schedule information
  *       404:
  *         description: Trip not found
- *       409:
- *         description: A schedule with this ID already exists
- *       500:
- *         description: Failed to create schedule
  */
-
+router.get('/schedules', getAllSchedulesController);
+router.post('/schedules', createSchedule);
 
 /**
  * @swagger
- * /api/schedules:
- *   get:
- *     tags:
- *       - Schedules
- *     summary: Get all existing schedules
- *     description: Returns every train schedule.
+ * /api/schedules/{id}:
+ *   put:
+ *     tags: [Schedules]
+ *     summary: Update the trip assigned to a schedule
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [tripId]
+ *             properties:
+ *               tripId:
+ *                 type: string
  *     responses:
  *       200:
- *         description: A list of schedules
- *       500:
- *         description: Failed to fetch schedules
+ *         description: Schedule updated successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       404:
+ *         description: Schedule or trip not found
  */
-
-router.get('/schedules', getAllSchedulesController);
-router.post('/schedules', createSchedule);
-
-router.get('/schedules', getAllSchedulesController);
-router.post('/schedules', createSchedule);
-
 router.put(
     '/schedules/:id',
     requireApiRole('admin'),
@@ -396,13 +396,55 @@ router.put(
  * @swagger
  * /api/bookings:
  *   get:
- *     tags:
- *       - Bookings
- *     summary: Get all bookings
- *     description: Returns all saved train bookings and their passenger details.
+ *     tags: [Bookings]
+ *     summary: Get paginated bookings
+ *     description: Admins see all bookings; regular users see bookings containing their passenger email. Optional filters are applied before pagination.
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         description: Page number to retrieve.
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         description: Number of bookings per page. The dashboard uses 10.
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 10
+ *           example: 10
+ *       - in: query
+ *         name: ticketClass
+ *         required: false
+ *         description: Filter bookings by ticket class.
+ *         schema:
+ *           type: string
+ *         example: First Class
+ *       - in: query
+ *         name: startDate
+ *         required: false
+ *         description: Include bookings created on or after this date.
+ *         schema:
+ *           type: string
+ *           format: date
+ *         example: '2026-11-01'
+ *       - in: query
+ *         name: endDate
+ *         required: false
+ *         description: Include bookings created on or before this date, including the entire day.
+ *         schema:
+ *           type: string
+ *           format: date
+ *         example: '2026-11-30'
  *     responses:
  *       200:
- *         description: A list of bookings
+ *         description: Paginated and filtered bookings retrieved successfully.
  *         content:
  *           application/json:
  *             schema:
@@ -412,50 +454,143 @@ router.put(
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/Booking'
+ *                 total:
+ *                   type: integer
+ *                   example: 25
+ *                 page:
+ *                   type: integer
+ *                   example: 1
+ *                 limit:
+ *                   type: integer
+ *                   example: 10
+ *                 totalPages:
+ *                   type: integer
+ *                   example: 3
+ *                 canManageBookings:
+ *                   type: boolean
+ *                   example: true
+ *       400:
+ *         description: Invalid pagination parameters, ticket class, date format, calendar date, or date range.
+ *       401:
+ *         description: Authentication required.
+ *       403:
+ *         description: Access forbidden.
  *       500:
- *         description: Failed to fetch bookings
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         description: Failed to fetch bookings.
  *
  *   post:
- *     tags:
- *       - Bookings
+ *     tags: [Bookings]
  *     summary: Create a new booking
- *     description: Creates and saves a train booking with passenger information.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             $ref: '#/components/schemas/CreateBooking'
- *           example:
- *             scheduleId: 101
- *             tripId: alpine-panorama
- *             ticketClass: First Class
- *             selectedDay: Monday
- *             passengers:
- *               - firstName: John
- *                 lastName: Smith
- *                 email: john@example.com
- *                 phone: "+819012345678"
  *     responses:
  *       201:
  *         description: Booking created successfully
  *       400:
- *         description: Missing or invalid booking information
+ *         description: Invalid booking information
  *       404:
  *         description: Schedule or trip not found
+ *       409:
+ *         description: Schedule unavailable
  *       500:
  *         description: Failed to create booking
+ */
+router.get('/bookings', requireApiLogin, getAllBookings);
+router.post('/bookings', createBookingApi);
+
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   put:
+ *     tags: [Bookings]
+ *     summary: Update an existing booking
+ *     description: Admin-only booking update.
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           example: JR7PBQ4UDX
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             minProperties: 1
+ *             properties:
+ *               scheduleId:
+ *                 type: integer
+ *                 example: 101
+ *               tripId:
+ *                 type: string
+ *                 example: alpine-panorama
+ *               ticketClass:
+ *                 type: string
+ *                 example: First Class
+ *               selectedDay:
+ *                 type: string
+ *                 example: Monday
+ *               passengers:
+ *                 type: array
+ *                 items:
+ *                   $ref: '#/components/schemas/Passenger'
+ *     responses:
+ *       200:
+ *         description: Booking updated successfully
+ *       400:
+ *         description: Invalid booking information
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       404:
+ *         description: Booking, schedule, or trip not found
+ *       500:
+ *         description: Failed to update booking
  *
+ *   delete:
+ *     tags: [Bookings]
+ *     summary: Delete a booking
+ *     description: Admin-only booking deletion.
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Booking deleted successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Failed to delete booking
+ */
+router.put('/bookings/:id', requireApiRole('admin'), updateBookingApi);
+router.delete('/bookings/:id', requireApiRole('admin'), deleteBookingApi);
+
+/**
+ * @swagger
  * /api/bookings/mine:
  *   get:
- *     tags:
- *       - Bookings
+ *     tags: [Bookings]
  *     summary: Get the signed-in user's bookings
- *     description: Returns bookings that list the signed-in user's email as a passenger.
+ *     security:
+ *       - sessionAuth: []
  *     responses:
  *       200:
  *         description: The user's bookings
@@ -465,61 +600,109 @@ router.put(
  *         description: Failed to fetch user bookings
  */
 router.get('/bookings/mine', requireApiLogin, getMyBookings);
-router.get('/bookings', getAllBookings);
-router.post('/bookings', createBookingApi);
+
+/**
+ * @swagger
+ * /api/ticket-classes:
+ *   get:
+ *     tags: [Ticket Classes]
+ *     summary: Get all ticket classes
+ *     responses:
+ *       200:
+ *         description: A list of ticket classes
+ */
+router.get('/ticket-classes', getAllTicketClasses);
+
+/**
+ * @swagger
+ * /api/ticket-classes/{day}:
+ *   get:
+ *     tags: [Ticket Classes]
+ *     summary: Get ticket classes for a weekday
+ *     parameters:
+ *       - in: path
+ *         name: day
+ *         required: true
+ *         schema:
+ *           type: string
+ *           enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+ *     responses:
+ *       200:
+ *         description: Available ticket classes
+ *       400:
+ *         description: Invalid weekday
+ */
+router.get('/ticket-classes/:day', getTicketClassesForDay);
 
 /**
  * @swagger
  * /api/stations:
  *   get:
- *     tags:
- *       - Stations
+ *     tags: [Stations]
  *     summary: Get all stations
- *     description: Returns every train station.
  *     responses:
  *       200:
  *         description: A list of stations
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 stations:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       id:
- *                         type: string
- *                       name:
- *                         type: string
- *                       prefecture:
- *                         type: string
- *                       region:
- *                         type: string
- *                       facilities:
- *                         type: array
- *                         items:
- *                           type: string
- *                       description:
- *                         type: string
+ *
+ *   post:
+ *     tags: [Stations]
+ *     summary: Create a new railway station
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - id
+ *               - name
+ *               - prefecture
+ *               - region
+ *               - facilities
+ *               - description
+ *             properties:
+ *               id:
+ *                 type: string
+ *                 example: ST001
+ *               name:
+ *                 type: string
+ *                 example: Tokyo Station
+ *               prefecture:
+ *                 type: string
+ *                 example: Tokyo
+ *               region:
+ *                 type: string
+ *                 example: Kanto
+ *               facilities:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                 example:
+ *                   - Restrooms
+ *                   - Ticket Office
+ *                   - Restaurants
+ *               description:
+ *                 type: string
+ *                 example: A major railway station in Tokyo.
+ *     responses:
+ *       201:
+ *         description: Station created successfully
+ *       400:
+ *         description: Invalid station information
+ *       409:
+ *         description: Station ID already exists
  *       500:
- *         description: Failed to fetch stations
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         description: Failed to create station
  */
 router.get('/stations', getAllStations);
+router.post('/stations', createStation);
 
 /**
  * @swagger
  * /api/stations/{id}:
  *   get:
- *     tags:
- *       - Stations
+ *     tags: [Stations]
  *     summary: Get a station by ID
- *     description: Returns one station by its identifier.
  *     parameters:
  *       - in: path
  *         name: id
@@ -529,37 +712,8 @@ router.get('/stations', getAllStations);
  *     responses:
  *       200:
  *         description: The requested station
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 id:
- *                   type: string
- *                 name:
- *                   type: string
- *                 prefecture:
- *                   type: string
- *                 region:
- *                   type: string
- *                 facilities:
- *                   type: array
- *                   items:
- *                     type: string
- *                 description:
- *                   type: string
  *       404:
  *         description: Station not found
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- *       500:
- *         description: Failed to fetch station
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
  */
 router.get('/stations/:id', getStationById);
 
