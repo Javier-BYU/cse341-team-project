@@ -4,6 +4,9 @@ const loadingMessage = document.getElementById('trip-admin-loading');
 const editor = document.getElementById('trip-admin-editor');
 const form = document.getElementById('trip-admin-form');
 const message = document.getElementById('trip-admin-message');
+const previousButton = document.getElementById('trip-admin-previous');
+const nextButton = document.getElementById('trip-admin-next');
+const pageIndicator = document.getElementById('trip-admin-page-indicator');
 
 const startSelect = document.getElementById('trip-start');
 const endSelect = document.getElementById('trip-end');
@@ -12,6 +15,9 @@ const scheduleContainer = document.getElementById('trip-schedules');
 let trips = [];
 let stations = [];
 let schedules = [];
+let currentPage = 1;
+let totalPages = 1;
+let isLoading = false;
 
 const showMessage = (text) => {
     message.textContent = text;
@@ -37,10 +43,23 @@ const fetchData = async (url) => {
     return data;
 };
 
-const loadData = async () => {
+const updatePagination = () => {
+    pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
+
+    previousButton.disabled = isLoading || currentPage === 1;
+    nextButton.disabled = isLoading || currentPage === totalPages;
+};
+
+const loadData = async (page = currentPage) => {
+    if (isLoading) return;
+
+    isLoading = true;
+    loadingMessage.hidden = false;
+    updatePagination();
+
     try {
         const [tripData, stationData, scheduleData] = await Promise.all([
-            fetchData('/api/trips'),
+            fetchData(`/api/trips?page=${page}&limit=10`),
             fetchData('/api/stations'),
             fetchData('/api/schedules')
         ]);
@@ -49,12 +68,17 @@ const loadData = async () => {
         stations = stationData.stations || [];
         schedules = scheduleData.schedules || [];
 
+        currentPage = tripData.page || page;
+        totalPages = tripData.totalPages || 1;
+
         displayTrips();
         populateStationOptions();
     } catch (error) {
         showMessage(error.message);
     } finally {
         loadingMessage.hidden = true;
+        isLoading = false;
+        updatePagination();
     }
 };
 
@@ -171,7 +195,11 @@ const deleteTrip = async (id) => {
 
         showMessage('Trip deleted successfully.');
         editor.hidden = true;
-        await loadData();
+        await loadData(currentPage);
+
+        if (currentPage > totalPages) {
+            await loadData(totalPages);
+        }
     } catch (error) {
         showMessage(error.message);
     }
@@ -248,7 +276,7 @@ form.addEventListener('submit', async (event) => {
         showMessage('Trip updated successfully.');
         editor.hidden = true;
         form.reset();
-        await loadData();
+        await loadData(currentPage);
     } catch (error) {
         showMessage(error.message);
     }
@@ -257,6 +285,18 @@ form.addEventListener('submit', async (event) => {
 document.getElementById('trip-admin-cancel').addEventListener('click', () => {
     editor.hidden = true;
     form.reset();
+});
+
+previousButton.addEventListener('click', () => {
+    if (currentPage > 1) {
+        loadData(currentPage - 1);
+    }
+});
+
+nextButton.addEventListener('click', () => {
+    if (currentPage < totalPages) {
+        loadData(currentPage + 1);
+    }
 });
 
 loadData();
