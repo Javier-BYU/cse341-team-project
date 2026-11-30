@@ -43,6 +43,9 @@ router.get("/dashboard", requirePageLogin, userDashboardPage);
 // Protected user management pages
 router.get("/users", requirePageRole("admin"), usersAdminPage);
 router.get("/admin/users", requirePageRole("admin"), usersAdminPage);
+// Protected user management page
+router.get('/users', requirePageLogin, usersAdminPage);
+router.get('/admin/users', requirePageLogin, usersAdminPage);
 
 // Access denied page
 router.get("/403", (req, res) =>
