@@ -1,10 +1,7 @@
 import User from "./schemas/users.js";
+import Role from "./schemas/roles.js";
 import { hashPassword } from "../includes/password.js";
 import { ensureStandardRoles, getRoleByName } from "./roles.js";
-import User from './schemas/users.js';
-import Role from './schemas/roles.js';
-import { hashPassword } from '../includes/password.js';
-import { ensureStandardRoles, getRoleByName } from './roles.js';
 
 // Creates a new user and securely hashes their password.
 const createUser = async ({
@@ -55,53 +52,64 @@ const getUserByEmail = async (email) =>
 const getUserByIdentifier = async (identifier) => {
   const normalizedIdentifier = identifier.toLowerCase();
 
+  return User.findOne({
+    $or: [
+      { username: normalizedIdentifier },
+      { email: normalizedIdentifier },
+    ],
+  })
+    .select("+passwordHash")
+    .populate("role")
+    .lean();
+};
+
 // Retrieves a page of users matching the supplied access scope and filters.
 const getUsers = async (
-    page = 1,
-    limit = 10,
-    { role, search, userId } = {}
+  page = 1,
+  limit = 10,
+  { role, search, userId } = {},
 ) => {
-    const query = {};
+  const query = {};
 
-    if (userId) {
-        query._id = userId;
+  if (userId) {
+    query._id = userId;
+  }
+
+  if (role) {
+    const roleRecord = await Role.findOne({ name: role })
+      .select("_id")
+      .lean();
+
+    if (!roleRecord) {
+      return { users: [], total: 0 };
     }
 
-    if (role) {
-        const roleRecord = await Role.findOne({ name: role })
-            .select('_id')
-            .lean();
+    query.role = roleRecord._id;
+  }
 
-        if (!roleRecord) {
-            return { users: [], total: 0 };
-        }
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const searchPattern = new RegExp(escapedSearch, "i");
 
-        query.role = roleRecord._id;
-    }
+    query.$or = [
+      { displayName: searchPattern },
+      { username: searchPattern },
+      { email: searchPattern },
+    ];
+  }
 
-    if (search) {
-        const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const searchPattern = new RegExp(escapedSearch, 'i');
+  const [users, total] = await Promise.all([
+    User.find(query)
+      .select("-passwordHash")
+      .populate("role", "name")
+      .sort({ username: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(query),
+  ]);
 
-        query.$or = [
-            { displayName: searchPattern },
-            { username: searchPattern },
-            { email: searchPattern }
-        ];
-    }
-
-    const [users, total] = await Promise.all([
-        User.find(query)
-            .select('-passwordHash')
-            .populate('role', 'name')
-            .sort({ username: 1 })
-            .skip((page - 1) * limit)
-            .limit(limit)
-            .lean(),
-        User.countDocuments(query)
-    ]);
-
-    return { users, total };
+  return { users, total };
 };
 
 // Retrieves one user by MongoDB ID without exposing password hashes.
@@ -163,19 +171,10 @@ const deleteUser = async (id) =>
 export {
   createUser,
   deleteUser,
-  getAllUsers,
   getUserByEmail,
   getUserById,
   getUserByIdentifier,
   getUserByUsername,
+  getUsers,
   updateUser,
-};
-    createUser,
-    deleteUser,
-    getUserByEmail,
-    getUserById,
-    getUserByIdentifier,
-    getUserByUsername,
-    getUsers,
-    updateUser
 };
