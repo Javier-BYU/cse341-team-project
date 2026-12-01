@@ -16,6 +16,20 @@
         <h2>Existing Trips</h2>
         <p id="trip-admin-loading">Loading trips...</p>
         <div id="trip-admin-list"></div>
+
+        <nav id="trip-admin-pagination" aria-label="Trips admin pagination">
+            <button id="trip-admin-previous" type="button" disabled>
+                Previous
+            </button>
+
+            <span id="trip-admin-page-indicator" aria-live="polite">
+                Page 1 of 1
+            </span>
+
+            <button id="trip-admin-next" type="button" disabled>
+                Next
+            </button>
+        </nav>
     </section>
 
     <section class="trip-admin-editor" id="trip-admin-editor" hidden>
