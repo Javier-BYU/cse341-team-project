@@ -5,6 +5,10 @@ import {
   deleteUser as deleteUserRecord,
 } from "../models/users.js";
 
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 100;
+
 // Checks whether the signed-in user is an administrator.
 const isAdmin = (req) => req.session.user.role === "admin";
 
@@ -28,8 +32,13 @@ const getAllUsers = async (req, res) => {
       return res.status(200).json({ users: [user] });
     }
 
-    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-    const limit = Math.max(1, Number.parseInt(req.query.limit, 10) || 10);
+    const page = Math.max(
+      1,
+      Number.parseInt(req.query.page, 10) || DEFAULT_PAGE,
+    );
+    const requestedLimit =
+      Number.parseInt(req.query.limit, 10) || DEFAULT_LIMIT;
+    const limit = Math.min(Math.max(1, requestedLimit), MAX_LIMIT);
     const result = await findAllUsers(page, limit);
 
     return res.status(200).json(result);
