@@ -7,17 +7,22 @@ const message = document.getElementById('trip-admin-message');
 const previousButton = document.getElementById('trip-admin-previous');
 const nextButton = document.getElementById('trip-admin-next');
 const pageIndicator = document.getElementById('trip-admin-page-indicator');
+const regionFilter = document.getElementById('trip-admin-region');
+const seasonFilter = document.getElementById('trip-admin-season');
+const searchInput = document.getElementById('trip-admin-search');
 
 const startSelect = document.getElementById('trip-start');
 const endSelect = document.getElementById('trip-end');
 const scheduleContainer = document.getElementById('trip-schedules');
 
 let trips = [];
+let allTrips = [];
 let stations = [];
 let schedules = [];
 let currentPage = 1;
 let totalPages = 1;
 let isLoading = false;
+let activeRequest;
 
 const showMessage = (text) => {
     message.textContent = text;
@@ -32,8 +37,8 @@ const escapeHtml = (value) =>
         "'": '&#39;'
     })[character]);
 
-const fetchData = async (url) => {
-    const response = await fetch(url);
+const fetchData = async (url, options = {}) => {
+    const response = await fetch(url, options);
     const data = await response.json();
 
     if (!response.ok) {
@@ -50,21 +55,77 @@ const updatePagination = () => {
     nextButton.disabled = isLoading || currentPage === totalPages;
 };
 
+const populateTripFilters = () => {
+    const selectedRegion = regionFilter.value;
+    const selectedSeason = seasonFilter.value;
+
+    const regions = [...new Set(allTrips.map((trip) => trip.region))]
+        .filter(Boolean)
+        .sort();
+
+    const seasons = [...new Set(allTrips.map((trip) => trip.bestSeason))]
+        .filter(Boolean)
+        .sort();
+
+    regionFilter.replaceChildren(new Option('All Regions', 'all'));
+    seasonFilter.replaceChildren(new Option('Any Season', 'all'));
+
+    regions.forEach((region) => {
+        regionFilter.add(new Option(region, region));
+    });
+
+    seasons.forEach((season) => {
+        seasonFilter.add(new Option(season, season));
+    });
+
+    regionFilter.value = regions.includes(selectedRegion)
+        ? selectedRegion
+        : 'all';
+
+    seasonFilter.value = seasons.includes(selectedSeason)
+        ? selectedSeason
+        : 'all';
+};
+
 const loadData = async (page = currentPage) => {
-    if (isLoading) return;
+    if (activeRequest) {
+        activeRequest.abort();
+    }
+
+    activeRequest = new AbortController();
+    const requestSignal = activeRequest.signal;
 
     isLoading = true;
     loadingMessage.hidden = false;
     updatePagination();
 
     try {
-        const [tripData, stationData, scheduleData] = await Promise.all([
-            fetchData(`/api/trips?page=${page}&limit=10`),
-            fetchData('/api/stations'),
-            fetchData('/api/schedules')
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: '10'
+        });
+
+        if (regionFilter.value !== 'all') {
+            params.set('region', regionFilter.value);
+        }
+
+        if (seasonFilter.value !== 'all') {
+            params.set('season', seasonFilter.value);
+        }
+
+        if (searchInput.value.trim()) {
+            params.set('search', searchInput.value.trim());
+        }
+
+        const [tripData, allTripData, stationData, scheduleData] = await Promise.all([
+            fetchData(`/api/trips?${params}`, { signal: requestSignal }),
+            fetchData('/api/trips?page=1&limit=1000', { signal: requestSignal }),
+            fetchData('/api/stations', { signal: requestSignal }),
+            fetchData('/api/schedules', { signal: requestSignal })
         ]);
 
         trips = tripData.trips || [];
+        allTrips = allTripData.trips || [];
         stations = stationData.stations || [];
         schedules = scheduleData.schedules || [];
 
@@ -73,12 +134,19 @@ const loadData = async (page = currentPage) => {
 
         displayTrips();
         populateStationOptions();
+        populateTripFilters();
     } catch (error) {
+        if (error.name === 'AbortError') {
+            return;
+        }
+
         showMessage(error.message);
     } finally {
-        loadingMessage.hidden = true;
-        isLoading = false;
-        updatePagination();
+        if (!requestSignal.aborted) {
+            loadingMessage.hidden = true;
+            isLoading = false;
+            updatePagination();
+        }
     }
 };
 
@@ -86,7 +154,7 @@ const displayTrips = () => {
     tripList.innerHTML = '';
 
     if (trips.length === 0) {
-        tripList.textContent = 'No trips found.';
+        tripList.textContent = 'No trips found';
         return;
     }
 
@@ -286,6 +354,10 @@ document.getElementById('trip-admin-cancel').addEventListener('click', () => {
     editor.hidden = true;
     form.reset();
 });
+
+regionFilter.addEventListener('change', () => loadData(1));
+seasonFilter.addEventListener('change', () => loadData(1));
+searchInput.addEventListener('input', () => loadData(1));
 
 previousButton.addEventListener('click', () => {
     if (currentPage > 1) {
