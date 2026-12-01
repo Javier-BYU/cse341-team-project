@@ -1,67 +1,321 @@
-<%- include('./partials/header') %>
-<main class="content">
-    <h1>Welcome, <%= sessionUser.displayName %>.</h1>
 
-    <section aria-labelledby="bookings-heading">
-        <h2 id="bookings-heading">Your Bookings</h2>
-        <p id="bookings-loading" role="status">Loading your bookings...</p>
-        <p id="bookings-error" role="alert" hidden>
-            Your bookings could not be loaded. Please try again later.
-        </p>
-        <p id="bookings-empty" hidden>You do not have any bookings yet.</p>
-        <ul id="user-bookings"></ul>
+<%- include('./partials/header') %>
+
+<link rel="stylesheet" href="/css/utilities/user-dashboard.css">
+
+<main class="user-dashboard">
+
+    <!-- Dashboard heading -->
+    <section class="user-dashboard-hero">
+        <div>
+            <span class="user-dashboard-label">
+                Kizuna Rail Passenger Portal
+            </span>
+
+            <h1>Welcome, <%= sessionUser.displayName %>.</h1>
+
+            <p>
+                View and manage your personal booking history.
+            </p>
+        </div>
+
+        <button
+            type="button"
+            id="user-bookings-refresh"
+            class="user-dashboard-refresh"
+        >
+            Refresh Bookings
+        </button>
     </section>
 
-    <nav aria-label="Administration">
-        <ul>
-            <li><a href="/bookings-admin">Booking Admin</a></li>
-            <li><a href="/users-admin">User Admin</a></li>
-        </ul>
-    </nav>
+    <!-- Booking overview -->
+    <section
+        class="user-booking-overview"
+        aria-label="Your booking statistics"
+    >
+        <article class="user-booking-stat">
+            <span>Total My Bookings</span>
+
+            <strong id="user-bookings-count">0</strong>
+        </article>
+
+        <article class="user-booking-stat">
+            <span>Passengers on This Page</span>
+
+            <strong id="user-passengers-count">0</strong>
+        </article>
+    </section>
+
+    <!-- Personal booking history -->
+    <section
+        class="user-booking-section"
+        aria-labelledby="bookings-heading"
+    >
+        <header class="user-booking-header">
+            <div>
+                <h2 id="bookings-heading">Your Bookings</h2>
+
+                <p>
+                    Review your reservations and travel information.
+                </p>
+            </div>
+
+            <input
+                type="search"
+                id="user-bookings-search"
+                class="user-bookings-search"
+                placeholder="Search your bookings..."
+                aria-label="Search your bookings"
+            >
+        </header>
+
+        <!-- Booking filters -->
+        <div
+            class="user-booking-filters"
+            aria-label="Filter your bookings"
+        >
+            <div class="user-filter-field">
+                <label for="user-ticket-class-filter">
+                    Ticket Class
+                </label>
+
+                <select
+                    id="user-ticket-class-filter"
+                    class="user-filter-control"
+                >
+                    <option value="">All ticket classes</option>
+                    <option value="standard">Standard</option>
+                    <option value="premium">Premium</option>
+                    <option value="first">First Class</option>
+                </select>
+            </div>
+
+            <div class="user-filter-field">
+                <label for="user-booking-start-date">
+                    Booking Date From
+                </label>
+
+                <input
+                    type="date"
+                    id="user-booking-start-date"
+                    class="user-filter-control"
+                >
+            </div>
+
+            <div class="user-filter-field">
+                <label for="user-booking-end-date">
+                    Booking Date To
+                </label>
+
+                <input
+                    type="date"
+                    id="user-booking-end-date"
+                    class="user-filter-control"
+                >
+            </div>
+
+            <div class="user-filter-actions">
+                <button
+                    type="button"
+                    id="user-bookings-clear-filters"
+                    class="user-clear-filters"
+                >
+                    Clear Filters
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading state -->
+        <div
+            id="user-bookings-loading"
+            class="user-booking-state"
+            role="status"
+        >
+            <h3>Loading your bookings</h3>
+
+            <p>
+                Please wait while we retrieve your reservations.
+            </p>
+        </div>
+
+        <!-- Error state -->
+        <div
+            id="user-bookings-error"
+            class="user-booking-error"
+            role="alert"
+            hidden
+        >
+            <h3>Unable to load your bookings</h3>
+
+            <p id="user-bookings-error-message">
+                Your bookings could not be loaded. Please try again.
+            </p>
+
+            <button
+                type="button"
+                id="user-bookings-retry"
+            >
+                Try Again
+            </button>
+        </div>
+
+        <!-- No bookings -->
+        <div
+            id="user-bookings-empty"
+            class="user-booking-state"
+            hidden
+        >
+            <h3>You have no bookings yet</h3>
+
+            <p>
+                Your reservations will appear here after you complete
+                a booking using your account email address.
+            </p>
+        </div>
+
+        <!-- No filter matches -->
+        <div
+            id="user-bookings-filter-empty"
+            class="user-booking-state"
+            hidden
+        >
+            <h3>No bookings match these filters</h3>
+
+            <p>
+                Change your filters or clear them to view your bookings.
+            </p>
+        </div>
+
+        <!-- No search matches -->
+        <div
+            id="user-bookings-no-results"
+            class="user-booking-state"
+            hidden
+        >
+            <h3>No matching bookings</h3>
+
+            <p>
+                Try another booking reference or trip ID.
+            </p>
+        </div>
+
+        <!-- Personal bookings table -->
+        <div class="user-booking-table-wrapper">
+            <table
+                id="user-bookings-table"
+                class="user-booking-table"
+                hidden
+            >
+                <thead>
+                    <tr>
+                        <th>Booking Reference</th>
+                        <th>Trip</th>
+                        <th>Ticket Class</th>
+                        <th>Travel Day</th>
+                        <th>Passengers</th>
+                        <th>Booking Date</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+
+                <tbody id="user-bookings-list"></tbody>
+            </table>
+        </div>
+
+        <!-- Client-side pagination -->
+        <nav
+            id="user-bookings-pagination"
+            class="user-booking-pagination"
+            aria-label="Your bookings pagination"
+            hidden
+        >
+            <button
+                type="button"
+                id="user-bookings-previous"
+                disabled
+            >
+                Previous
+            </button>
+
+            <span
+                id="user-bookings-page-indicator"
+                aria-live="polite"
+            >
+                Page 1 of 1
+            </span>
+
+            <button
+                type="button"
+                id="user-bookings-next"
+                disabled
+            >
+                Next
+            </button>
+        </nav>
+
+        <p
+            id="user-bookings-updated"
+            class="user-bookings-updated"
+            hidden
+        ></p>
+
+    </section>
+
+    <!-- Administrator navigation -->
+    <% if (sessionUser.role === 'admin') { %>
+        <section
+            class="user-dashboard-administration"
+            aria-labelledby="administration-heading"
+        >
+            <h2 id="administration-heading">Administration</h2>
+
+            <nav aria-label="Administration">
+                <ul>
+                    <li>
+                        <a href="/admin/users">Manage Users</a>
+                    </li>
+
+                    <li>
+                        <a href="/bookings-admin">Manage Bookings</a>
+                    </li>
+                </ul>
+            </nav>
+        </section>
+    <% } %>
+
 </main>
-<script>
-    const bookingsLoading = document.getElementById('bookings-loading');
-    const bookingsError = document.getElementById('bookings-error');
-    const bookingsEmpty = document.getElementById('bookings-empty');
-    const bookingsList = document.getElementById('user-bookings');
 
-    const addBooking = (booking) => {
-        const item = document.createElement('li');
-        const heading = document.createElement('h3');
-        const details = document.createElement('p');
-        const confirmationLink = document.createElement('a');
+<!-- Booking row template -->
+<template id="user-booking-row-template">
+    <tr>
+        <td>
+            <span
+                class="user-booking-reference"
+                data-field="id"
+            ></span>
+        </td>
 
-        heading.textContent = booking.tripId;
-        details.textContent = `${booking.ticketClass} - ${booking.selectedDay} - ${booking.passengerCount} passenger(s)`;
-        confirmationLink.href = `/trips/confirmation/${encodeURIComponent(booking.id)}`;
-        confirmationLink.textContent = `Booking ${booking.id}`;
+        <td data-field="trip"></td>
 
-        item.append(heading, details, confirmationLink);
-        bookingsList.append(item);
-    };
+        <td data-field="ticket-class"></td>
 
-    const loadBookings = async () => {
-        try {
-            const response = await fetch('/api/bookings/mine');
-            if (!response.ok) {
-                throw new Error(`Request failed with status ${response.status}`);
-            }
+        <td data-field="travel-day"></td>
 
-            const data = await response.json();
-            if (!Array.isArray(data.bookings)) {
-                throw new Error('The bookings response is invalid.');
-            }
+        <td data-field="passengers"></td>
 
-            bookingsLoading.hidden = true;
-            bookingsEmpty.hidden = data.bookings.length > 0;
-            data.bookings.forEach(addBooking);
-        } catch (error) {
-            console.error('Unable to load user bookings:', error);
-            bookingsLoading.hidden = true;
-            bookingsError.hidden = false;
-        }
-    };
+        <td data-field="created-at"></td>
 
-    loadBookings();
-</script>
+        <td>
+            <a
+                class="user-booking-details"
+                data-field="confirmation-link"
+            >
+                View Details
+            </a>
+        </td>
+    </tr>
+</template>
+
+<script src="/js/user-dashboard.js" defer></script>
+
 <%- include('./partials/footer') %>

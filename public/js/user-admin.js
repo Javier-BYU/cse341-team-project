@@ -55,6 +55,34 @@ const hookUserAdmin = () => {
     deleteButton.addEventListener("click", () => {
       deleteUser(userId);
     });
+    const usersList = document.getElementById('users-list');
+    const loadingEl = document.getElementById('users-loading');
+    const errorEl = document.getElementById('users-error');
+    const emptyEl = document.getElementById('users-empty');
+    const statusEl = document.getElementById('users-status');
+    const roleFilter = document.getElementById('users-role-filter');
+    const searchInput = document.getElementById('users-search');
+    const previousButton = document.getElementById('users-previous');
+    const nextButton = document.getElementById('users-next');
+    const pageIndicator = document.getElementById('users-page-indicator');
+
+    const editSection = document.getElementById('user-edit-section');
+    const editForm = document.getElementById('user-edit-form');
+    const userIdInput = document.getElementById('edit-user-id');
+    const displayNameInput = document.getElementById('edit-display-name');
+    const usernameInput = document.getElementById('edit-username');
+    const emailInput = document.getElementById('edit-email');
+    const passwordInput = document.getElementById('edit-password');
+    const cancelEditButton = document.getElementById('cancel-edit');
+
+    if (!usersList || !editForm) {
+        return;
+    }
+
+    let users = [];
+    let currentPage = 1;
+    let totalPages = 1;
+    let latestRequest = 0;
 
     item.append(heading, details, editButton, deleteButton);
 
@@ -78,6 +106,83 @@ const hookUserAdmin = () => {
       pageStatusEl.textContent = `Page ${currentPage} of ${totalPages}`;
     }
   };
+        usersList.replaceChildren(fragment);
+        emptyEl.hidden = users.length > 0;
+        pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
+        previousButton.disabled = currentPage <= 1;
+        nextButton.disabled = currentPage >= totalPages;
+    };
+
+    // Load the current filtered page of user accounts from the API.
+    const loadUsers = async (clearStatus = true) => {
+        const requestId = ++latestRequest;
+        loadingEl.hidden = false;
+        errorEl.hidden = true;
+
+        if (clearStatus) {
+            showStatus('');
+        }
+
+        try {
+            const params = new URLSearchParams({
+                page: String(currentPage),
+                limit: '10'
+            });
+
+            if (roleFilter.value) {
+                params.set('role', roleFilter.value);
+            }
+
+            if (searchInput.value) {
+                params.set('search', searchInput.value);
+            }
+
+            const response = await fetch(`/api/users?${params.toString()}`);
+
+            if (!response.ok) {
+                throw new Error(
+                    `Request failed with status ${response.status}.`
+                );
+            }
+
+            const data = await response.json();
+
+            if (!Array.isArray(data.users)) {
+                throw new Error('The users response is invalid.');
+            }
+
+            if (requestId !== latestRequest) {
+                return;
+            }
+
+            if (
+                Number.isInteger(data.totalPages) &&
+                currentPage > data.totalPages
+            ) {
+                currentPage = data.totalPages;
+                await loadUsers(false);
+                return;
+            }
+
+            users = data.users;
+            currentPage = data.page;
+            totalPages = data.totalPages;
+            renderUsers();
+        } catch (error) {
+            if (requestId !== latestRequest) {
+                return;
+            }
+
+            console.error('Unable to load users:', error);
+            errorEl.hidden = false;
+            usersList.replaceChildren();
+            emptyEl.hidden = true;
+        } finally {
+            if (requestId === latestRequest) {
+                loadingEl.hidden = true;
+            }
+        }
+    };
 
   // Load user accounts from the API.
   const loadUsers = async (clearStatus = true) => {
@@ -242,6 +347,32 @@ const hookUserAdmin = () => {
 
   // Load users when the page is initialized.
   loadUsers();
+    roleFilter.addEventListener('change', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+
+    searchInput.addEventListener('input', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+
+    previousButton.addEventListener('click', () => {
+        if (currentPage > 1) {
+            currentPage -= 1;
+            loadUsers();
+        }
+    });
+
+    nextButton.addEventListener('click', () => {
+        if (currentPage < totalPages) {
+            currentPage += 1;
+            loadUsers();
+        }
+    });
+
+    // Load users when the page is initialized.
+    loadUsers();
 };
 
 document.addEventListener("DOMContentLoaded", hookUserAdmin);
