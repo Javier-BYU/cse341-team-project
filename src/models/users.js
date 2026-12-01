@@ -53,10 +53,7 @@ const getUserByIdentifier = async (identifier) => {
   const normalizedIdentifier = identifier.toLowerCase();
 
   return User.findOne({
-    $or: [
-      { username: normalizedIdentifier },
-      { email: normalizedIdentifier },
-    ],
+    $or: [{ username: normalizedIdentifier }, { email: normalizedIdentifier }],
   })
     .select("+passwordHash")
     .populate("role")
@@ -76,9 +73,7 @@ const getUsers = async (
   }
 
   if (role) {
-    const roleRecord = await Role.findOne({ name: role })
-      .select("_id")
-      .lean();
+    const roleRecord = await Role.findOne({ name: role }).select("_id").lean();
 
     if (!roleRecord) {
       return { users: [], total: 0 };
