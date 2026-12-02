@@ -2,7 +2,6 @@ import { Router } from "express";
 import apiRoutes from "./api-routes.js";
 import ejsRoutes from "./ejs-routes.js";
 import { trainsApi, trainsPage } from "./trains.js";
-import usersRoutes from "./users.js";
 import { homePage, aboutPage, testErrorPage } from "./index.js";
 
 const router = Router();
@@ -17,7 +16,6 @@ router.get("/about", aboutPage);
 router.get("/trains", trainsPage);
 
 router.use("/api", apiRoutes);
-router.use("/api/users", usersRoutes);
 router.get("/api/trains", trainsApi);
 router.use("/", ejsRoutes);
 

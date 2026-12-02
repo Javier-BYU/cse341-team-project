@@ -40,10 +40,7 @@ router.get("/admin", requirePageRole("admin"), adminPage);
 router.get("/trips-admin", requirePageRole("admin"), renderTripAdminPage);
 router.get("/dashboard", requirePageLogin, userDashboardPage);
 
-// Protected user management pages
-router.get("/users", requirePageRole("admin"), usersAdminPage);
-router.get("/admin/users", requirePageRole("admin"), usersAdminPage);
-// Protected user management page
+// Signed-in users can manage their own account; administrators can manage all users.
 router.get('/users', requirePageLogin, usersAdminPage);
 router.get('/admin/users', requirePageLogin, usersAdminPage);
 

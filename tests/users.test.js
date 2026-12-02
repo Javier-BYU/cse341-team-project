@@ -1,50 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
-<<<<<<< HEAD
 import User from '../src/models/schemas/users.js';
-import { createUser } from '../src/models/users.js';
-
-describe('Users API', () => {
-    test('caps the number of users returned per request at 100', async () => {
-        await createUser({
-            displayName: 'Pagination Admin',
-            username: 'paginationadmin',
-            email: 'paginationadmin@example.com',
-            password: 'password123',
-            roleName: 'admin'
-        });
-
-        const admin = await User.findOne({ username: 'paginationadmin' });
-        await User.insertMany(
-            Array.from({ length: 100 }, (_, index) => ({
-                displayName: `User ${index}`,
-                username: `pagination-user-${index}`,
-                email: `pagination-user-${index}@example.com`,
-                passwordHash: 'test-hash',
-                role: admin.role
-            }))
-        );
-
-        const agent = request.agent(app);
-        await agent
-            .post('/login')
-            .type('form')
-            .send({
-                identifier: 'paginationadmin',
-                password: 'password123'
-            });
-
-        const response = await agent.get('/api/users?limit=1000');
-
-        expect(response.status).toBe(200);
-        expect(response.body.pagination).toMatchObject({
-            page: 1,
-            limit: 100,
-            total: 101
-        });
-        expect(response.body.users).toHaveLength(100);
-=======
 import { createUser } from '../src/models/users.js';
 
 const createAndSignIn = async ({
@@ -72,14 +29,14 @@ const createAndSignIn = async ({
     return agent;
 };
 
-describe('User API', () => {
+describe('Users API', () => {
     test('requires authentication to list users', async () => {
         const response = await request(app).get('/api/users');
 
         expect(response.status).toBe(401);
     });
 
-    test('returns users sorted and paginated without password hashes', async () => {
+    test('returns sorted and paginated users without password hashes', async () => {
         const agent = await createAndSignIn({
             displayName: 'Admin User',
             username: 'admin',
@@ -131,7 +88,47 @@ describe('User API', () => {
         });
     });
 
-    test('filters by role and case-insensitive search, escaping regex characters', async () => {
+    test('caps a requested page size at 100', async () => {
+        await createUser({
+            displayName: 'Pagination Admin',
+            username: 'paginationadmin',
+            email: 'paginationadmin@example.com',
+            password: 'password123',
+            roleName: 'admin'
+        });
+
+        const admin = await User.findOne({ username: 'paginationadmin' });
+        await User.insertMany(
+            Array.from({ length: 100 }, (_, index) => ({
+                displayName: `User ${index}`,
+                username: `pagination-user-${index}`,
+                email: `pagination-user-${index}@example.com`,
+                passwordHash: 'test-hash',
+                role: admin.role
+            }))
+        );
+
+        const agent = request.agent(app);
+        await agent
+            .post('/login')
+            .type('form')
+            .send({
+                identifier: 'paginationadmin',
+                password: 'password123'
+            });
+
+        const response = await agent.get('/api/users?limit=1000');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            page: 1,
+            limit: 100,
+            total: 101
+        });
+        expect(response.body.users).toHaveLength(100);
+    });
+
+    test('combines role, case-insensitive search, and pagination', async () => {
         const agent = await createAndSignIn({
             displayName: 'Admin User',
             username: 'admin',
@@ -139,37 +136,51 @@ describe('User API', () => {
             roleName: 'admin'
         });
 
+        for (const [username, email] of [
+            ['river-one', 'river+one@example.com'],
+            ['river-two', 'river-two@example.com']
+        ]) {
+            await createUser({
+                displayName: `River ${username}`,
+                username,
+                email,
+                password: 'password123'
+            });
+        }
+
         await createUser({
-            displayName: 'River Person',
-            username: 'river',
-            email: 'river+special@example.com',
-            password: 'password123'
-        });
-        await createUser({
-            displayName: 'Mountain Person',
-            username: 'mountain',
-            email: 'mountain@example.com',
-            password: 'password123'
+            displayName: 'River Administrator',
+            username: 'river-admin',
+            email: 'river-admin@example.com',
+            password: 'password123',
+            roleName: 'admin'
         });
 
-        const filtered = await agent.get(
-            '/api/users?role=user&search=RIVER'
+        const firstPage = await agent.get(
+            '/api/users?role=user&search=RIVER&page=1&limit=1'
         );
-        expect(filtered.status).toBe(200);
-        expect(filtered.body).toMatchObject({
-            total: 1,
-            totalPages: 1
+        expect(firstPage.status).toBe(200);
+        expect(firstPage.body).toMatchObject({
+            page: 1,
+            limit: 1,
+            total: 2,
+            totalPages: 2
         });
-        expect(filtered.body.users[0].username).toBe('river');
+        expect(firstPage.body.users[0].username).toBe('river-one');
+
+        const secondPage = await agent.get(
+            '/api/users?role=user&search=RIVER&page=2&limit=1'
+        );
+        expect(secondPage.body.users[0].username).toBe('river-two');
 
         const escaped = await agent.get('/api/users?search=%2B');
         expect(escaped.status).toBe(200);
         expect(escaped.body.users.map((user) => user.username)).toEqual([
-            'river'
+            'river-one'
         ]);
     });
 
-    test('limits regular users to their own account', async () => {
+    test('limits regular users to their own account with the same response shape', async () => {
         const agent = await createAndSignIn({
             displayName: 'Regular User',
             username: 'regular',
@@ -187,15 +198,26 @@ describe('User API', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toMatchObject({
+            page: 1,
+            limit: 10,
             total: 1,
             totalPages: 1
         });
         expect(response.body.users.map((user) => user.username)).toEqual([
             'regular'
         ]);
+
+        const filtered = await agent.get('/api/users?role=admin');
+        expect(filtered.body).toMatchObject({
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1,
+            users: []
+        });
     });
 
-    test('renders the user management page at /users for signed-in users', async () => {
+    test('rejects invalid pagination and filter parameters', async () => {
         const agent = await createAndSignIn({
             displayName: 'Admin User',
             username: 'admin',
@@ -203,6 +225,31 @@ describe('User API', () => {
             roleName: 'admin'
         });
 
+        for (const query of [
+            'page=-1',
+            'page=0',
+            'page=1.5',
+            'page=9007199254740991',
+            'limit=0',
+            'limit=abc',
+            'role=unknown',
+            'search=value&search=other'
+        ]) {
+            const response = await agent.get(`/api/users?${query}`);
+            expect(response.status, query).toBe(400);
+        }
+    });
+
+    test('allows signed-in users to view user management and redirects signed-out users', async () => {
+        const signedOutResponse = await request(app).get('/users');
+        expect(signedOutResponse.status).toBe(302);
+        expect(signedOutResponse.headers.location).toBe('/login');
+
+        const agent = await createAndSignIn({
+            displayName: 'Regular User',
+            username: 'regular',
+            email: 'regular@example.com'
+        });
         const response = await agent.get('/users');
 
         expect(response.status).toBe(200);
@@ -212,22 +259,45 @@ describe('User API', () => {
         expect(response.text).toContain('id="users-next"');
     });
 
-    test.each([
-        'page=-1',
-        'page=0',
-        'limit=abc',
-        'page=1.5'
-    ])('rejects invalid query parameters: %s', async (query) => {
-        const agent = await createAndSignIn({
+    test('enforces account ownership for updates and allows an admin to delete users', async () => {
+        const ownerAgent = await createAndSignIn({
+            displayName: 'Regular User',
+            username: 'regular',
+            email: 'regular@example.com'
+        });
+        const owner = await User.findOne({ username: 'regular' });
+        const otherUser = await createUser({
+            displayName: 'Other User',
+            username: 'other',
+            email: 'other@example.com',
+            password: 'password123'
+        });
+
+        const forbiddenUpdate = await ownerAgent
+            .put(`/api/users/${otherUser.id}`)
+            .send({ displayName: 'Changed by another user' });
+        expect(forbiddenUpdate.status).toBe(403);
+
+        const forbiddenDelete = await ownerAgent.delete(
+            `/api/users/${otherUser.id}`
+        );
+        expect(forbiddenDelete.status).toBe(403);
+
+        const ownUpdate = await ownerAgent
+            .put(`/api/users/${owner.id}`)
+            .send({ displayName: 'Updated Regular User' });
+        expect(ownUpdate.status).toBe(200);
+        expect(ownUpdate.body.user.displayName).toBe('Updated Regular User');
+
+        const adminAgent = await createAndSignIn({
             displayName: 'Admin User',
             username: 'admin',
             email: 'admin@example.com',
             roleName: 'admin'
         });
-
-        const response = await agent.get(`/api/users?${query}`);
-
-        expect(response.status).toBe(400);
->>>>>>> fa70f9b92b66ce8035ae41c3068bf6611f5a4b1b
+        const deleteResponse = await adminAgent.delete(
+            `/api/users/${otherUser.id}`
+        );
+        expect(deleteResponse.status).toBe(200);
     });
 });
