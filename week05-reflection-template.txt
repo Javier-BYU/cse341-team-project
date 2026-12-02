@@ -1,0 +1,27 @@
+# Week 05 Reflection
+
+## Selected Feature Set
+
+0. Which feature set were you assigned to complete?
+
+Answer: Feature Set 1: Trip List
+
+## Links
+
+1. Provide a link to your Pagination Pull Request. It should contain links to a GitHub issue and a walk-through video.
+
+https://github.com/Javier-BYU/cse341-team-project/pull/33
+
+
+2. Provide a link to your Search and Filtering Pull Request. It should contain links to a GitHub issue and a walk-through video.
+
+https://github.com/Javier-BYU/cse341-team-project/pull/36
+
+## Reflection
+3. How did you test the pagination and search API changes for this feature set?
+
+To keep track of my progress, I created detailed GitHub issues with interactive task checklists and direct local test links (localhost:3000) so I could check off each requirement as I tested it. First, I ran npm test and npm run lint to make sure there were no code errors. Then, using my checklist links, I tested GET /api/trips with different query parameters (page, limit, region, season, and search), including invalid inputs like ?page=0 or ?limit=abc to confirm the API returned a 400 status code, and checked the updated Swagger documentation (/api-docs). Finally, I tested the /trips page in the browser to verify that the Previous/Next buttons, filters, and "No trips found" message worked properly without reloading the page.
+
+4. What is one thing you can do personally to help your team be more effective next week?
+
+Answer: I think our team has done a good job and we are not far behind on our tasks, even though it is hard for everyone to stay updated at the same time because we all have busy daily schedules. Next week, I will keep helping lead the group, reviewing Pull Requests carefully, and catching mistakes early—such as making sure we use the existing database collections instead of creating new ones by accident.
