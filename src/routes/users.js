@@ -38,11 +38,10 @@ router.use(requireApiLogin);
  *           default: 1
  *       - in: query
  *         name: limit
- *         description: Number of users per page (defaults to 10 and is capped at 100)
+ *         description: Number of users per page (defaults to 10)
  *         schema:
  *           type: integer
  *           minimum: 1
- *           maximum: 100
  *           default: 10
  *       - in: query
  *         name: role
