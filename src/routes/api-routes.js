@@ -90,8 +90,6 @@ router.use('/users', usersRoutes);
  *   post:
  *     tags: [Trips]
  *     summary: Add a new scenic train trip
- *     security:
- *       - sessionAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -103,17 +101,13 @@ router.use('/users', usersRoutes);
  *         description: Trip created successfully
  *       400:
  *         description: Invalid trip information
- *       401:
- *         description: Authentication required
- *       403:
- *         description: Admin access required
  *       409:
  *         description: Trip already exists
  *       500:
  *         description: Failed to create trip
  */
 router.get('/trips', getAllTrips);
-router.post('/trips', requireApiRole('admin'), createTrip);
+router.post('/trips', createTrip);
 
 /**
  * @swagger
