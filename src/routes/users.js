@@ -3,6 +3,7 @@ import { Router } from 'express';
 import {
     deleteUser,
     getAllUsers,
+    getUser,
     updateUser
 } from '../controllers/users.js';
 import { requireApiLogin } from '../middleware/auth.js';
@@ -85,10 +86,38 @@ router.use(requireApiLogin);
  *         description: Internal server error.
  */
 router.get('/', getAllUsers);
+router.get('/:id', getUser);
 
 /**
  * @swagger
  * /api/users/{id}:
+ *   get:
+ *     summary: Get a user profile
+ *     description: Administrators can view any user. Regular users can view only their own account. Authentication data is never included.
+ *     tags: [Users]
+ *     security:
+ *       - sessionCookie: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: MongoDB user ID.
+ *     responses:
+ *       200:
+ *         description: User profile retrieved successfully.
+ *       400:
+ *         description: Invalid user ID.
+ *       401:
+ *         description: Authentication required.
+ *       403:
+ *         description: Access forbidden.
+ *       404:
+ *         description: User not found.
+ *       500:
+ *         description: Internal server error.
+ *
  *   put:
  *     summary: Update a user account
  *     description: Administrators can update any user. Regular users can update only their own account. Passwords are securely hashed before storage.
