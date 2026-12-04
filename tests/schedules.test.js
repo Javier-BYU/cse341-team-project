@@ -53,7 +53,7 @@ describe('GET /api/trips/:tripId/schedules', () => {
   });
 
   test('documents the schedule endpoint and month query in Swagger', async () => {
-    const operation = swaggerSpec.paths['/api/trips/{id}/schedules'].get;
+    const operation = swaggerSpec.paths['/api/trips/{tripId}/schedules'].get;
     const response = await request(app).get('/api-docs/');
 
     expect(operation.parameters).toEqual(
