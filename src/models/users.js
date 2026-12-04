@@ -60,12 +60,22 @@ const getUserByIdentifier = async (identifier) => {
         .lean();
 };
 
-// Retrieves all users without exposing password hashes.
-const getAllUsers = async () => User.find()
-    .select('-passwordHash')
-    .populate('role', 'name')
-    .sort({ createdAt: -1 })
-    .lean();
+// Retrieves a page of users within the supplied access scope.
+const getUsers = async (page = 1, limit = 10, { userId } = {}) => {
+    const query = userId ? { _id: userId } : {};
+    const [users, total] = await Promise.all([
+        User.find(query)
+            .select('-passwordHash')
+            .populate('role', 'name')
+            .sort({ username: 1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean(),
+        User.countDocuments(query)
+    ]);
+
+    return { users, total };
+};
 
 // Retrieves one user by MongoDB ID without exposing password hashes.
 const getUserById = async (id) => User.findById(id)
@@ -127,10 +137,10 @@ const deleteUser = async (id) => User.findByIdAndDelete(id)
 export {
     createUser,
     deleteUser,
-    getAllUsers,
     getUserByEmail,
     getUserById,
     getUserByIdentifier,
     getUserByUsername,
+    getUsers,
     updateUser
 };

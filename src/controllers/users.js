@@ -1,10 +1,28 @@
 
 import {
-    getAllUsers as findAllUsers,
-    getUserById as findUserById,
+    getUsers as findUsers,
     updateUser as updateUserRecord,
     deleteUser as deleteUserRecord
 } from '../models/users.js';
+
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 100;
+
+const parsePositiveInteger = (value, defaultValue) => {
+    if (value === undefined) {
+        return defaultValue;
+    }
+
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+        return null;
+    }
+
+    const parsedValue = Number(value);
+    return Number.isSafeInteger(parsedValue) && parsedValue > 0
+        ? parsedValue
+        : null;
+};
 
 // Checks whether the signed-in user is an administrator.
 const isAdmin = (req) => req.session.user.role === 'admin';
@@ -14,25 +32,40 @@ const canManageUser = (req, userId) => (
     isAdmin(req) || req.session.user.id === userId
 );
 
-// Returns all users for administrators and only the signed-in
-// user's account for regular users.
+// Returns a page of users within the signed-in user's access scope.
 const getAllUsers = async (req, res) => {
+    const page = parsePositiveInteger(req.query.page, DEFAULT_PAGE);
+    const requestedLimit = parsePositiveInteger(
+        req.query.limit,
+        DEFAULT_LIMIT
+    );
+
+    if (
+        page === null ||
+        requestedLimit === null ||
+        !Number.isSafeInteger(
+            (page - 1) * Math.min(requestedLimit, MAX_LIMIT)
+        )
+    ) {
+        return res.status(400).json({
+            error: 'page and limit must be positive integers.'
+        });
+    }
+
+    const limit = Math.min(requestedLimit, MAX_LIMIT);
+
     try {
-        if (!isAdmin(req)) {
-            const user = await findUserById(req.session.user.id);
+        const { users, total } = await findUsers(page, limit, {
+            userId: isAdmin(req) ? undefined : req.session.user.id
+        });
 
-            if (!user) {
-                return res.status(404).json({
-                    error: 'User not found.'
-                });
-            }
-
-            return res.status(200).json({ users: [user] });
-        }
-
-        const users = await findAllUsers();
-
-        return res.status(200).json({ users });
+        return res.status(200).json({
+            users,
+            page,
+            limit,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / limit))
+        });
     } catch (error) {
         console.error('Error fetching users:', error);
 

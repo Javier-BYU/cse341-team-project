@@ -28,9 +28,25 @@ router.use(requireApiLogin);
  *     tags: [Users]
  *     security:
  *       - sessionCookie: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         description: Page number (defaults to 1)
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         description: Users per page (defaults to 10 and is capped at 100)
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
  *     responses:
  *       200:
- *         description: Users retrieved successfully.
+ *         description: A page of users and pagination metadata.
  *         content:
  *           application/json:
  *             schema:
@@ -40,6 +56,16 @@ router.use(requireApiLogin);
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/User'
+ *                 page:
+ *                   type: integer
+ *                 limit:
+ *                   type: integer
+ *                 total:
+ *                   type: integer
+ *                 totalPages:
+ *                   type: integer
+ *       400:
+ *         description: Invalid pagination parameters.
  *       401:
  *         description: Authentication required.
  *       500:
