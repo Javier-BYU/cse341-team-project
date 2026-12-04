@@ -65,16 +65,48 @@ describe('Trip API', () => {
     });
 
     test('returns the requested trip page', async () => {
-        const response = await request(app).get('/api/trips?page=2&limit=2');
+        const [firstPage, secondPage] = await Promise.all([
+            request(app).get('/api/trips?page=1&limit=2'),
+            request(app).get('/api/trips?page=2&limit=2')
+        ]);
 
-        expect(response.status).toBe(200);
-        expect(response.body).toMatchObject({
+        expect(firstPage.status).toBe(200);
+        expect(firstPage.body).toMatchObject({
+            page: 1,
+            limit: 2,
+            total: seededTrips.length,
+            totalPages: Math.max(1, Math.ceil(seededTrips.length / 2))
+        });
+        expect(secondPage.status).toBe(200);
+        expect(secondPage.body).toMatchObject({
             page: 2,
             limit: 2,
             total: seededTrips.length,
             totalPages: Math.max(1, Math.ceil(seededTrips.length / 2))
         });
-        expect(response.body.trips).toHaveLength(2);
+        expect(firstPage.body.trips).toHaveLength(2);
+        expect(secondPage.body.trips).toHaveLength(2);
+        expect(firstPage.body.trips.map(({ id }) => id)).not.toEqual(
+            secondPage.body.trips.map(({ id }) => id)
+        );
+    });
+
+    test('returns a partial last page with correct pagination metadata', async () => {
+        const limit = 5;
+        const totalPages = Math.ceil(seededTrips.length / limit);
+        const expectedLastPageSize = seededTrips.length - (totalPages - 1) * limit;
+        const response = await request(app)
+            .get(`/api/trips?page=${totalPages}&limit=${limit}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            page: totalPages,
+            limit,
+            total: seededTrips.length,
+            totalPages
+        });
+        expect(response.body.trips).toHaveLength(expectedLastPageSize);
+        expect(response.body.trips.length).toBeLessThan(limit);
     });
 
     test.each([
@@ -90,6 +122,7 @@ describe('Trip API', () => {
         expect(response.body.trips).toHaveLength(
             Math.min(10, matchingTrips.length)
         );
+        expect(response.body.trips.every(matches)).toBe(true);
     });
 
     test('filters trips by region and season before paginating', async () => {
@@ -130,19 +163,33 @@ describe('Trip API', () => {
     });
 
     test.each([
-        ['name', 'ALPINE PANORAMA'],
-        ['description', 'cherry blossom']
-    ])('searches trip %s without case sensitivity', async (_field, search) => {
+        ['name', 'ALPINE PANORAMA', 'alpine-panorama'],
+        ['description', 'cherry blossom', 'sakura-valley']
+    ])('searches trip %s without case sensitivity', async (_field, search, id) => {
         const response = await request(app)
             .get(`/api/trips?search=${encodeURIComponent(search)}`);
 
         expect(response.status).toBe(200);
         expect(response.body.total).toBe(1);
+        expect(response.body.trips).toHaveLength(1);
+        expect(response.body.trips[0].id).toBe(id);
     });
 
     test('treats special regex characters in search as literal text', async () => {
         const response = await request(app)
             .get(`/api/trips?search=${encodeURIComponent('[')}`);
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            trips: [],
+            total: 0,
+            totalPages: 1
+        });
+    });
+
+    test('returns no trips for a search with no matches', async () => {
+        const response = await request(app)
+            .get('/api/trips?search=no-trip-has-this-keyword');
 
         expect(response.status).toBe(200);
         expect(response.body).toMatchObject({
