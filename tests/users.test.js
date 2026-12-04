@@ -50,6 +50,33 @@ describe('Users API', () => {
         expect(response.status).toBe(401);
     });
 
+    test('registers a user and stores only a password hash', async () => {
+        const response = await request(app)
+            .post('/register')
+            .type('form')
+            .send({
+                displayName: 'Registered User',
+                username: 'registered-user',
+                email: 'registered-user@example.com',
+                password: 'password123',
+                confirmPassword: 'password123'
+            });
+
+        expect(response.status).toBe(302);
+        expect(response.headers.location).toBe('/login?registered=1');
+
+        const user = await User.findOne({ username: 'registered-user' })
+            .select('+passwordHash')
+            .lean();
+        expect(user).toMatchObject({
+            displayName: 'Registered User',
+            username: 'registered-user',
+            email: 'registered-user@example.com'
+        });
+        expect(user.passwordHash).not.toBe('password123');
+        expect(user.passwordHash).toContain(':');
+    });
+
     test('returns sorted and paginated users without password hashes', async () => {
         const agent = await createAndSignIn({
             displayName: 'Admin User',
@@ -339,17 +366,23 @@ describe('Users API', () => {
             .put(`/api/users/${otherUser.id}`)
             .send({ displayName: 'Changed by another user' });
         expect(forbiddenUpdate.status).toBe(403);
+        expect(await User.findById(otherUser.id).select('displayName').lean())
+            .toMatchObject({ displayName: 'Other User' });
 
         const forbiddenDelete = await ownerAgent.delete(
             `/api/users/${otherUser.id}`
         );
         expect(forbiddenDelete.status).toBe(403);
+        expect(await User.exists({ _id: otherUser.id })).not.toBeNull();
 
         const ownUpdate = await ownerAgent
             .put(`/api/users/${owner.id}`)
             .send({ displayName: 'Updated Regular User' });
         expect(ownUpdate.status).toBe(200);
         expect(ownUpdate.body.user.displayName).toBe('Updated Regular User');
+        expectNoPrivateAuthData(ownUpdate.body);
+        expect(await User.findById(owner.id).select('displayName').lean())
+            .toMatchObject({ displayName: 'Updated Regular User' });
 
         const adminAgent = await createAndSignIn({
             displayName: 'Admin User',
@@ -361,5 +394,67 @@ describe('Users API', () => {
             `/api/users/${otherUser.id}`
         );
         expect(deleteResponse.status).toBe(200);
+        expect(await User.exists({ _id: otherUser.id })).toBeNull();
     });
+
+    test('allows an admin to update another user and persists the change', async () => {
+        const adminAgent = await createAndSignIn({
+            displayName: 'Update Admin',
+            username: 'update-admin',
+            email: 'update-admin@example.com',
+            roleName: 'admin'
+        });
+        const target = await createUser({
+            displayName: 'Original Name',
+            username: 'update-target',
+            email: 'update-target@example.com',
+            password: 'password123'
+        });
+
+        const response = await adminAgent
+            .put(`/api/users/${target.id}`)
+            .send({ displayName: 'Updated by Admin' });
+
+        expect(response.status).toBe(200);
+        expect(response.body.user.displayName).toBe('Updated by Admin');
+        expectNoPrivateAuthData(response.body);
+        expect(await User.findById(target.id).select('displayName').lean())
+            .toMatchObject({ displayName: 'Updated by Admin' });
+    });
+
+    test('requires authentication to update or delete a user', async () => {
+        const target = await createUser({
+            displayName: 'Protected User',
+            username: 'protected-user',
+            email: 'protected-user@example.com',
+            password: 'password123'
+        });
+
+        const updateResponse = await request(app)
+            .put(`/api/users/${target.id}`)
+            .send({ displayName: 'Unauthorized Update' });
+        const deleteResponse = await request(app)
+            .delete(`/api/users/${target.id}`);
+
+        expect(updateResponse.status).toBe(401);
+        expect(deleteResponse.status).toBe(401);
+        expect(await User.findById(target.id).select('displayName').lean())
+            .toMatchObject({ displayName: 'Protected User' });
+    });
+
+    test('allows users to delete their own account', async () => {
+        const ownerAgent = await createAndSignIn({
+            displayName: 'Delete Owner',
+            username: 'delete-owner',
+            email: 'delete-owner@example.com'
+        });
+        const owner = await User.findOne({ username: 'delete-owner' });
+
+        const response = await ownerAgent.delete(`/api/users/${owner.id}`);
+
+        expect(response.status).toBe(200);
+        expectNoPrivateAuthData(response.body);
+        expect(await User.exists({ _id: owner.id })).toBeNull();
+    });
+
 });
