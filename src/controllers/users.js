@@ -8,6 +8,7 @@ import {
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
+const VALID_ROLES = new Set(['admin', 'user']);
 
 const parsePositiveInteger = (value, defaultValue) => {
     if (value === undefined) {
@@ -39,16 +40,21 @@ const getAllUsers = async (req, res) => {
         req.query.limit,
         DEFAULT_LIMIT
     );
+    const { role, search } = req.query;
 
     if (
         page === null ||
         requestedLimit === null ||
         !Number.isSafeInteger(
             (page - 1) * Math.min(requestedLimit, MAX_LIMIT)
-        )
+        ) ||
+        (role !== undefined &&
+            (typeof role !== 'string' ||
+                (role !== '' && !VALID_ROLES.has(role)))) ||
+        (search !== undefined && typeof search !== 'string')
     ) {
         return res.status(400).json({
-            error: 'page and limit must be positive integers.'
+            error: 'Invalid pagination, role, or search parameters.'
         });
     }
 
@@ -56,6 +62,8 @@ const getAllUsers = async (req, res) => {
 
     try {
         const { users, total } = await findUsers(page, limit, {
+            role: role || undefined,
+            search: search || undefined,
             userId: isAdmin(req) ? undefined : req.session.user.id
         });
 

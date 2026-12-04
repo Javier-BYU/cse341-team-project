@@ -1,4 +1,5 @@
 import User from './schemas/users.js';
+import Role from './schemas/roles.js';
 import { hashPassword } from '../includes/password.js';
 import { ensureStandardRoles, getRoleByName } from './roles.js';
 
@@ -61,8 +62,35 @@ const getUserByIdentifier = async (identifier) => {
 };
 
 // Retrieves a page of users within the supplied access scope.
-const getUsers = async (page = 1, limit = 10, { userId } = {}) => {
+const getUsers = async (
+    page = 1,
+    limit = 10,
+    { role, search, userId } = {}
+) => {
     const query = userId ? { _id: userId } : {};
+
+    if (role) {
+        const roleRecord = await Role.findOne({ name: role })
+            .select('_id')
+            .lean();
+
+        if (!roleRecord) {
+            return { users: [], total: 0 };
+        }
+
+        query.role = roleRecord._id;
+    }
+
+    if (search) {
+        const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const searchPattern = new RegExp(escapedSearch, 'i');
+        query.$or = [
+            { displayName: searchPattern },
+            { username: searchPattern },
+            { email: searchPattern }
+        ];
+    }
+
     const [users, total] = await Promise.all([
         User.find(query)
             .select('-passwordHash')
