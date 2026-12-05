@@ -83,6 +83,41 @@ const getAllUsers = async (req, res) => {
     }
 };
 
+// Returns a user profile only to administrators or the account owner.
+const getUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!canManageUser(req, id)) {
+      return res.status(403).json({
+        error: "You are not allowed to view this user.",
+      });
+    }
+
+    const user = await findUserById(id);
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found.",
+      });
+    }
+
+    return res.status(200).json({ user });
+  } catch (error) {
+    console.error("Error fetching user:", error);
+
+    if (error.name === "CastError") {
+      return res.status(400).json({
+        error: "Invalid user ID.",
+      });
+    }
+
+    return res.status(500).json({
+      error: "Failed to fetch user.",
+    });
+  }
+};
+
 // Updates permitted profile fields without allowing role changes.
 const updateUser = async (req, res) => {
     try {
@@ -201,4 +236,4 @@ const deleteUser = async (req, res) => {
     }
 };
 
-export { deleteUser, getAllUsers, updateUser };
+export { deleteUser, getAllUsers, getUser, updateUser };

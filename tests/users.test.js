@@ -29,6 +29,20 @@ const createAndSignIn = async ({
     return agent;
 };
 
+const expectNoPrivateAuthData = (value) => {
+    if (Array.isArray(value)) {
+        value.forEach(expectNoPrivateAuthData);
+        return;
+    }
+
+    if (value && typeof value === 'object') {
+        for (const [key, nestedValue] of Object.entries(value)) {
+            expect(key).not.toMatch(/password|token|secret|credential/i);
+            expectNoPrivateAuthData(nestedValue);
+        }
+    }
+};
+
 describe('Users API', () => {
     test('requires authentication to list users', async () => {
         const response = await request(app).get('/api/users');
@@ -56,6 +70,86 @@ describe('Users API', () => {
         expect(response.body.users.map((user) => user.username)).toEqual([
             'regular'
         ]);
+
+        const filtered = await agent.get('/api/users?role=admin');
+        expect(filtered.body).toMatchObject({
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1,
+            users: []
+        });
+    });
+
+    test('returns a user profile to an admin and to its owner without private authentication data', async () => {
+        const ownerAgent = await createAndSignIn({
+            displayName: 'Profile Owner',
+            username: 'profile-owner',
+            email: 'profile-owner@example.com'
+        });
+        const owner = await User.findOne({ username: 'profile-owner' });
+        const otherUser = await createUser({
+            displayName: 'Other Profile',
+            username: 'other-profile',
+            email: 'other-profile@example.com',
+            password: 'password123'
+        });
+
+        const ownResponse = await ownerAgent.get(`/api/users/${owner.id}`);
+        expect(ownResponse.status).toBe(200);
+        expect(ownResponse.body.user).toMatchObject({
+            _id: owner.id,
+            username: 'profile-owner',
+            displayName: 'Profile Owner',
+            role: { name: 'user' }
+        });
+        expectNoPrivateAuthData(ownResponse.body);
+        expect(ownResponse.text).not.toContain('password123');
+
+        const forbiddenResponse = await ownerAgent.get(
+            `/api/users/${otherUser.id}`
+        );
+        expect(forbiddenResponse.status).toBe(403);
+
+        const adminAgent = await createAndSignIn({
+            displayName: 'Profile Admin',
+            username: 'profile-admin',
+            email: 'profile-admin@example.com',
+            roleName: 'admin'
+        });
+        const adminResponse = await adminAgent.get(
+            `/api/users/${otherUser.id}`
+        );
+        expect(adminResponse.status).toBe(200);
+        expect(adminResponse.body.user).toMatchObject({
+            _id: otherUser.id,
+            username: 'other-profile',
+            role: { name: 'user' }
+        });
+        expectNoPrivateAuthData(adminResponse.body);
+    });
+
+    test('rejects invalid pagination and filter parameters', async () => {
+        const agent = await createAndSignIn({
+            displayName: 'Admin User',
+            username: 'admin',
+            email: 'admin@example.com',
+            roleName: 'admin'
+        });
+
+        for (const query of [
+            'page=-1',
+            'page=0',
+            'page=1.5',
+            'page=9007199254740991',
+            'limit=0',
+            'limit=abc',
+            'role=unknown',
+            'search=value&search=other'
+        ]) {
+            const response = await agent.get(`/api/users?${query}`);
+            expect(response.status, query).toBe(400);
+        }
     });
 
     test('allows signed-in users to view user management and redirects signed-out users', async () => {
