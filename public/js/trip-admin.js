@@ -23,6 +23,46 @@ let currentPage = 1;
 let totalPages = 1;
 let isLoading = false;
 let activeRequest;
+let searchDebounce;
+let referenceDataPromise;
+
+const fetchAllTrips = async () => {
+    const firstPage = await fetchData('/api/trips?page=1&limit=100');
+    const allTrips = [...(firstPage.trips || [])];
+
+    for (let page = 2; page <= firstPage.totalPages; page += 1) {
+        const pageData = await fetchData(
+            `/api/trips?page=${page}&limit=100`
+        );
+
+        allTrips.push(...(pageData.trips || []));
+    }
+
+    return allTrips;
+};
+
+const loadReferenceData = async () => {
+    if (!referenceDataPromise) {
+        referenceDataPromise = (async () => {
+            try {
+                const [tripList, stationData, scheduleData] = await Promise.all([
+                    fetchAllTrips(),
+                    fetchData('/api/stations'),
+                    fetchData('/api/schedules')
+                ]);
+
+                allTrips = tripList;
+                stations = stationData.stations || [];
+                schedules = scheduleData.schedules || [];
+            } catch (error) {
+                referenceDataPromise = null;
+                throw error;
+            }
+        })();
+    }
+
+    await referenceDataPromise;
+};
 
 const showMessage = (text) => {
     message.textContent = text;
@@ -67,6 +107,12 @@ const populateTripFilters = () => {
         .filter(Boolean)
         .sort();
 
+    const regionStillExists = selectedRegion === 'all'
+        || regions.includes(selectedRegion);
+
+    const seasonStillExists = selectedSeason === 'all'
+        || seasons.includes(selectedSeason);
+
     regionFilter.replaceChildren(new Option('All Regions', 'all'));
     seasonFilter.replaceChildren(new Option('Any Season', 'all'));
 
@@ -78,13 +124,10 @@ const populateTripFilters = () => {
         seasonFilter.add(new Option(season, season));
     });
 
-    regionFilter.value = regions.includes(selectedRegion)
-        ? selectedRegion
-        : 'all';
+    regionFilter.value = regionStillExists ? selectedRegion : 'all';
+    seasonFilter.value = seasonStillExists ? selectedSeason : 'all';
 
-    seasonFilter.value = seasons.includes(selectedSeason)
-        ? selectedSeason
-        : 'all';
+    return !regionStillExists || !seasonStillExists;
 };
 
 const loadData = async (page = currentPage) => {
@@ -100,6 +143,7 @@ const loadData = async (page = currentPage) => {
     updatePagination();
 
     try {
+        await loadReferenceData();
         const params = new URLSearchParams({
             page: String(page),
             limit: '10'
@@ -117,24 +161,25 @@ const loadData = async (page = currentPage) => {
             params.set('search', searchInput.value.trim());
         }
 
-        const [tripData, allTripData, stationData, scheduleData] = await Promise.all([
-            fetchData(`/api/trips?${params}`, { signal: requestSignal }),
-            fetchData('/api/trips?page=1&limit=1000', { signal: requestSignal }),
-            fetchData('/api/stations', { signal: requestSignal }),
-            fetchData('/api/schedules', { signal: requestSignal })
-        ]);
+        const tripData = await fetchData(
+            `/api/trips?${params}`,
+            { signal: requestSignal }
+        );
 
         trips = tripData.trips || [];
-        allTrips = allTripData.trips || [];
-        stations = stationData.stations || [];
-        schedules = scheduleData.schedules || [];
 
         currentPage = tripData.page || page;
         totalPages = tripData.totalPages || 1;
 
         displayTrips();
         populateStationOptions();
-        populateTripFilters();
+        const filtersChanged = populateTripFilters();
+
+        if (filtersChanged) {
+            currentPage = 1;
+            await loadData(1);
+            return;
+        }
     } catch (error) {
         if (error.name === 'AbortError') {
             return;
@@ -263,6 +308,7 @@ const deleteTrip = async (id) => {
 
         showMessage('Trip deleted successfully.');
         editor.hidden = true;
+        referenceDataPromise = null;
         await loadData(currentPage);
 
         if (currentPage > totalPages) {
@@ -344,6 +390,7 @@ form.addEventListener('submit', async (event) => {
         showMessage('Trip updated successfully.');
         editor.hidden = true;
         form.reset();
+        referenceDataPromise = null;
         await loadData(currentPage);
     } catch (error) {
         showMessage(error.message);
@@ -357,8 +404,13 @@ document.getElementById('trip-admin-cancel').addEventListener('click', () => {
 
 regionFilter.addEventListener('change', () => loadData(1));
 seasonFilter.addEventListener('change', () => loadData(1));
-searchInput.addEventListener('input', () => loadData(1));
+searchInput.addEventListener('input', () => {
+    clearTimeout(searchDebounce);
 
+    searchDebounce = setTimeout(() => {
+        loadData(1);
+    }, 300);
+});
 previousButton.addEventListener('click', () => {
     if (currentPage > 1) {
         loadData(currentPage - 1);
