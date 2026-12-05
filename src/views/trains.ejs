@@ -10,8 +10,17 @@
 <section class="trains-catalog">
     <div class="trains-state" id="trains-loading">Loading trains...</div>
     <div class="trains-state trains-error" id="trains-error" hidden></div>
+    <div class="trains-state" id="trains-empty" role="status" hidden>
+        No trains are available.
+    </div>
 
     <div class="trains-grid" id="trains-list"></div>
+
+    <nav class="trains-pagination" aria-label="Train catalog pages">
+        <button id="trains-previous" type="button" disabled>Previous</button>
+        <span id="trains-page-indicator" aria-live="polite">Page 1 of 1</span>
+        <button id="trains-next" type="button" disabled>Next</button>
+    </nav>
 
     <template id="train-card-template">
         <article class="train-card">
