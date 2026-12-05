@@ -5,6 +5,10 @@ import { initializeDatabase } from '../src/db/initialize.js';
 const connectionString = inject('MONGODB_TEST_URI');
 
 beforeAll(async () => {
+  if (!process.env.ADMIN_PASSWORD) {
+    process.env.ADMIN_PASSWORD = 'test-only-admin-password';
+  }
+
   await connectToDb({
     connectionString,
     databaseName: 'kizuna-rail-test'

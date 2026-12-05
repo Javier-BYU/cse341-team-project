@@ -149,7 +149,9 @@ describe('Trip API', () => {
         expect(response.status).toBe(200);
         expect(response.body).toMatchObject({
             id: 'alpine-panorama',
-            name: 'Alpine Panorama Express'
+            name: 'Alpine Panorama Express',
+            region: 'central',
+            bestSeason: 'autumn'
         });
     });
 
