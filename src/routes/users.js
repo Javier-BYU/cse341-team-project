@@ -25,7 +25,7 @@ router.use(requireApiLogin);
  * /api/users:
  *   get:
  *     summary: Get users accessible to the logged-in user
- *     description: Administrators receive all matching users. Regular users receive only their own matching account. Results are sorted by username in ascending order and never include password hashes.
+ *     description: Administrators receive all users. Regular users receive only their own account.
  *     tags: [Users]
  *     security:
  *       - sessionCookie: []
@@ -39,7 +39,7 @@ router.use(requireApiLogin);
  *           default: 1
  *       - in: query
  *         name: limit
- *         description: Number of users per page (defaults to 10 and is capped at 100)
+ *         description: Users per page (defaults to 10 and is capped at 100)
  *         schema:
  *           type: integer
  *           minimum: 1
@@ -47,7 +47,7 @@ router.use(requireApiLogin);
  *           default: 10
  *       - in: query
  *         name: role
- *         description: Exact role name to filter by
+ *         description: Filter by exact role name
  *         schema:
  *           type: string
  *           enum: [admin, user]
@@ -80,8 +80,6 @@ router.use(requireApiLogin);
  *         description: Invalid pagination or filter parameters.
  *       401:
  *         description: Authentication required.
- *       403:
- *         description: Access forbidden.
  *       500:
  *         description: Internal server error.
  */
