@@ -44,9 +44,20 @@ router.use(requireApiLogin);
  *           minimum: 1
  *           maximum: 100
  *           default: 10
+ *       - in: query
+ *         name: role
+ *         description: Filter by exact role name
+ *         schema:
+ *           type: string
+ *           enum: [admin, user]
+ *       - in: query
+ *         name: search
+ *         description: Case-insensitive substring search across display name, username, and email
+ *         schema:
+ *           type: string
  *     responses:
  *       200:
- *         description: A page of users and pagination metadata.
+ *         description: A page of matching users and pagination metadata.
  *         content:
  *           application/json:
  *             schema:
@@ -65,7 +76,7 @@ router.use(requireApiLogin);
  *                 totalPages:
  *                   type: integer
  *       400:
- *         description: Invalid pagination parameters.
+ *         description: Invalid pagination or filter parameters.
  *       401:
  *         description: Authentication required.
  *       500:

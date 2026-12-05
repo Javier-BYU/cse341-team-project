@@ -5,6 +5,8 @@ const hookUserAdmin = () => {
     const errorEl = document.getElementById('users-error');
     const emptyEl = document.getElementById('users-empty');
     const statusEl = document.getElementById('users-status');
+    const roleFilter = document.getElementById('users-role-filter');
+    const searchInput = document.getElementById('users-search');
     const previousButton = document.getElementById('users-previous');
     const nextButton = document.getElementById('users-next');
     const pageIndicator = document.getElementById('users-page-indicator');
@@ -96,6 +98,15 @@ const hookUserAdmin = () => {
                 page: String(currentPage),
                 limit: '10'
             });
+
+            if (roleFilter.value) {
+                params.set('role', roleFilter.value);
+            }
+
+            if (searchInput.value) {
+                params.set('search', searchInput.value);
+            }
+
             const response = await fetch(`/api/users?${params.toString()}`);
 
             if (!response.ok) {
@@ -251,6 +262,16 @@ const hookUserAdmin = () => {
     cancelEditButton.addEventListener('click', () => {
         closeEditForm();
         showStatus('Editing cancelled.');
+    });
+
+    roleFilter.addEventListener('change', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+
+    searchInput.addEventListener('input', () => {
+        currentPage = 1;
+        loadUsers();
     });
 
     previousButton.addEventListener('click', () => {
