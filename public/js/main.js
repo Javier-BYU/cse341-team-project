@@ -187,9 +187,15 @@ const hookTrainsCatalog = async () => {
     const previousButton = document.getElementById('trains-previous');
     const nextButton = document.getElementById('trains-next');
     const pageIndicator = document.getElementById('trains-page-indicator');
+    const searchInput = document.getElementById('train-search');
+    const typeFilter = document.getElementById('train-type-filter');
+    const sortBySelect = document.getElementById('train-sort-by');
+    const sortOrderSelect = document.getElementById('train-sort-order');
+    const clearButton = document.getElementById('train-clear-filters');
 
     if (
         !listEl || !templateEl || !previousButton || !nextButton || !pageIndicator
+        || !searchInput || !typeFilter || !sortBySelect || !sortOrderSelect || !clearButton
     ) {
         return;
     }
@@ -197,6 +203,7 @@ const hookTrainsCatalog = async () => {
     let currentPage = 1;
     let totalPages = 1;
     let activeRequest;
+    let searchTimer;
 
     const updatePagination = () => {
         pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
@@ -211,8 +218,7 @@ const hookTrainsCatalog = async () => {
 
         activeRequest = new AbortController();
         const request = activeRequest;
-        const wasInitiallyEmpty = listEl.childElementCount === 0;
-        if (loadingEl && wasInitiallyEmpty) {
+        if (loadingEl) {
             loadingEl.hidden = false;
         }
         if (errorEl) {
@@ -225,7 +231,20 @@ const hookTrainsCatalog = async () => {
         nextButton.disabled = true;
 
         try {
-            const response = await fetch(`/api/trains?page=${page}&limit=10`, {
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: '10',
+                sortBy: sortBySelect.value,
+                sortOrder: sortOrderSelect.value
+            });
+            if (searchInput.value.trim()) {
+                params.set('search', searchInput.value.trim());
+            }
+            if (typeFilter.value) {
+                params.set('type', typeFilter.value);
+            }
+
+            const response = await fetch(`/api/trains?${params}`, {
                 signal: request.signal
             });
 
@@ -238,6 +257,12 @@ const hookTrainsCatalog = async () => {
                 return;
             }
             const trains = Array.isArray(payload.trains) ? payload.trains : [];
+            const selectedType = typeFilter.value;
+            const knownTypes = new Set([...typeFilter.options].map(({ value }) => value));
+            (payload.availableTypes || []).filter((type) => !knownTypes.has(type)).sort().forEach((type) => {
+                typeFilter.append(new Option(type, type));
+            });
+            typeFilter.value = selectedType;
             currentPage = payload.page;
             totalPages = payload.totalPages;
             const fragment = document.createDocumentFragment();
@@ -298,6 +323,22 @@ const hookTrainsCatalog = async () => {
         if (currentPage < totalPages) {
             loadTrains(currentPage + 1);
         }
+    });
+
+    searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => loadTrains(1), 250);
+    });
+    typeFilter.addEventListener('change', () => loadTrains(1));
+    sortBySelect.addEventListener('change', () => loadTrains(1));
+    sortOrderSelect.addEventListener('change', () => loadTrains(1));
+    clearButton.addEventListener('click', () => {
+        clearTimeout(searchTimer);
+        searchInput.value = '';
+        typeFilter.value = '';
+        sortBySelect.value = 'name';
+        sortOrderSelect.value = 'asc';
+        loadTrains(1);
     });
 
     await loadTrains(1);

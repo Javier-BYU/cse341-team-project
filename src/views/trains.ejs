@@ -8,10 +8,35 @@
 </section>
 
 <section class="trains-catalog">
-    <div class="trains-state" id="trains-loading">Loading trains...</div>
-    <div class="trains-state trains-error" id="trains-error" hidden></div>
+    <div class="trains-controls" role="group" aria-label="Filter and sort trains">
+        <label for="train-search">Search trains</label>
+        <input id="train-search" type="search" autocomplete="off" placeholder="Name, operator, type...">
+
+        <label for="train-type-filter">Train type</label>
+        <select id="train-type-filter">
+            <option value="">All types</option>
+        </select>
+
+        <label for="train-sort-by">Sort by</label>
+        <select id="train-sort-by">
+            <option value="name">Name</option>
+            <option value="maxSpeedKmh">Maximum speed</option>
+            <option value="capacity">Capacity</option>
+        </select>
+
+        <label for="train-sort-order">Direction</label>
+        <select id="train-sort-order">
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+        </select>
+
+        <button id="train-clear-filters" type="button">Clear filters</button>
+    </div>
+
+    <div class="trains-state" id="trains-loading" role="status" aria-live="polite">Loading trains...</div>
+    <div class="trains-state trains-error" id="trains-error" role="alert" hidden></div>
     <div class="trains-state" id="trains-empty" role="status" hidden>
-        No trains are available.
+        No trains found. Try changing or clearing your filters.
     </div>
 
     <div class="trains-grid" id="trains-list"></div>
