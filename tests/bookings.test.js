@@ -266,7 +266,6 @@ describe('Bookings API integration tests', () => {
             const response = await request(app)
                 .get('/api/bookings');
 
-            // A 401 response means the request was not authenticated.
             expect(response.status).toBe(401);
             expect(response.body.error).toBe(
                 'Authentication required.'
@@ -278,6 +277,7 @@ describe('Bookings API integration tests', () => {
                 .get('/api/bookings');
 
             expect(response.status).toBe(200);
+
             // The API returns ten records per page, while total reports all matching records.
             expect(response.body.bookings).toHaveLength(10);
             expect(response.body.total).toBe(12);
@@ -322,7 +322,7 @@ describe('Bookings API integration tests', () => {
             });
         });
 
-        it('returns different records on page one and page two', async () => {
+        it('returns the expected bookings on both pages without duplicates', async () => {
             const firstPage = await adminAgent
                 .get('/api/bookings?page=1&limit=10');
 
@@ -332,10 +332,40 @@ describe('Bookings API integration tests', () => {
             expect(firstPage.status).toBe(200);
             expect(secondPage.status).toBe(200);
 
-            expect(firstPage.body.bookings).toHaveLength(10);
-            expect(secondPage.body.bookings).toHaveLength(2);
+            // The newest ten bookings should appear on page one.
+            expect(
+                firstPage.body.bookings.map((booking) => booking.id)
+            ).toEqual([
+                'TEST-BOOKING-012',
+                'TEST-BOOKING-011',
+                'TEST-BOOKING-010',
+                'TEST-BOOKING-009',
+                'TEST-BOOKING-008',
+                'TEST-BOOKING-007',
+                'TEST-BOOKING-006',
+                'TEST-BOOKING-005',
+                'TEST-BOOKING-004',
+                'TEST-BOOKING-003'
+            ]);
 
+            // The two oldest bookings should appear on page two.
+            expect(
+                secondPage.body.bookings.map((booking) => booking.id)
+            ).toEqual([
+                'TEST-BOOKING-002',
+                'TEST-BOOKING-001'
+            ]);
+
+            // Verify all pagination metadata on the first page.
+            expect(firstPage.body.page).toBe(1);
+            expect(firstPage.body.limit).toBe(10);
+            expect(firstPage.body.total).toBe(12);
+            expect(firstPage.body.totalPages).toBe(2);
+
+            // Verify all pagination metadata on the second page.
             expect(secondPage.body.page).toBe(2);
+            expect(secondPage.body.limit).toBe(10);
+            expect(secondPage.body.total).toBe(12);
             expect(secondPage.body.totalPages).toBe(2);
 
             // Compare booking IDs to ensure the two pages do not repeat records.
@@ -398,6 +428,23 @@ describe('Bookings API integration tests', () => {
             expect(response.status).toBe(200);
             expect(response.body.total).toBe(2);
             expect(response.body.bookings).toHaveLength(2);
+
+            // Convert the requested date range into timestamps.
+            const startTimestamp = new Date(
+                `${startDate}T00:00:00.000Z`
+            ).getTime();
+
+            const endTimestamp = new Date(
+                `${endDate}T23:59:59.999Z`
+            ).getTime();
+
+            // Confirm every returned booking falls inside the requested range.
+            response.body.bookings.forEach((booking) => {
+                const createdAt = new Date(booking.createdAt).getTime();
+
+                expect(createdAt).toBeGreaterThanOrEqual(startTimestamp);
+                expect(createdAt).toBeLessThanOrEqual(endTimestamp);
+            });
         });
 
         it('returns an empty result when no bookings match', async () => {
@@ -420,6 +467,23 @@ describe('Bookings API integration tests', () => {
         it('rejects a limit other than ten', async () => {
             const response = await adminAgent
                 .get('/api/bookings?limit=5');
+
+            expect(response.status).toBe(400);
+        });
+
+        it('rejects a date range where the start date is after the end date', async () => {
+            // Use the seeded dates so this test does not depend on the current date.
+            const startDate = bookingDates[5]
+                .toISOString()
+                .slice(0, 10);
+
+            const endDate = bookingDates[4]
+                .toISOString()
+                .slice(0, 10);
+
+            const response = await adminAgent.get(
+                `/api/bookings?startDate=${startDate}&endDate=${endDate}`
+            );
 
             expect(response.status).toBe(400);
         });
@@ -475,7 +539,6 @@ describe('Bookings API integration tests', () => {
                 ]
             };
 
-            // Record the number of bookings before the invalid request.
             const initialCount = await Booking.countDocuments();
 
             const response = await request(app)
@@ -607,6 +670,7 @@ describe('Bookings API integration tests', () => {
 
         it('rejects a booking with more than eight passengers', async () => {
             const initialCount = await Booking.countDocuments();
+
             const passengers = Array.from(
                 { length: 9 },
                 (_, index) => createPassenger(`passenger${index}@test.com`)
