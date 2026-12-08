@@ -1,3 +1,4 @@
+
 // Supertest sends HTTP requests to the Express application during tests.
 import request from 'supertest';
 
@@ -74,6 +75,19 @@ const createPassenger = (email = USER_EMAIL) => ({
     lastName: 'Passenger',
     email,
     phone: '+256700000000'
+});
+
+// Builds a valid booking request and allows individual fields to be overridden.
+// This keeps the booking validation tests short and consistent.
+const createBookingData = (overrides = {}) => ({
+    scheduleId: SCHEDULE_ID,
+    tripId: TRIP_ID,
+    ticketClass: 'standard',
+    selectedDay,
+    passengers: [
+        createPassenger('newpassenger@test.com')
+    ],
+    ...overrides
 });
 
 // Logs in through the application's actual login route.
@@ -546,6 +560,65 @@ describe('Bookings API integration tests', () => {
 
             expect(response.status).toBe(409);
         });
+
+        it('rejects a booking with a non-numeric schedule ID', async () => {
+            const initialCount = await Booking.countDocuments();
+
+            const response = await request(app)
+                .post('/api/bookings')
+                .send(createBookingData({ scheduleId: 'invalid-id' }));
+
+            expect(response.status).toBe(400);
+            expect(await Booking.countDocuments()).toBe(initialCount);
+        });
+
+        it('returns 404 when the requested schedule does not exist', async () => {
+            const initialCount = await Booking.countDocuments();
+
+            const response = await request(app)
+                .post('/api/bookings')
+                .send(createBookingData({ scheduleId: 900002 }));
+
+            expect(response.status).toBe(404);
+            expect(await Booking.countDocuments()).toBe(initialCount);
+        });
+
+        it('rejects a booking for a date in the past', async () => {
+            const initialCount = await Booking.countDocuments();
+
+            const response = await request(app)
+                .post('/api/bookings')
+                .send(createBookingData({ selectedDay: '2020-01-01' }));
+
+            expect(response.status).toBe(400);
+            expect(await Booking.countDocuments()).toBe(initialCount);
+        });
+
+        it('rejects an invalid calendar date', async () => {
+            const initialCount = await Booking.countDocuments();
+
+            const response = await request(app)
+                .post('/api/bookings')
+                .send(createBookingData({ selectedDay: '2026-02-30' }));
+
+            expect(response.status).toBe(400);
+            expect(await Booking.countDocuments()).toBe(initialCount);
+        });
+
+        it('rejects a booking with more than eight passengers', async () => {
+            const initialCount = await Booking.countDocuments();
+            const passengers = Array.from(
+                { length: 9 },
+                (_, index) => createPassenger(`passenger${index}@test.com`)
+            );
+
+            const response = await request(app)
+                .post('/api/bookings')
+                .send(createBookingData({ passengers }));
+
+            expect(response.status).toBe(400);
+            expect(await Booking.countDocuments()).toBe(initialCount);
+        });
     });
 
     // Update tests check login requirements and booking ownership permissions.
@@ -658,6 +731,164 @@ describe('Bookings API integration tests', () => {
                 });
 
             expect(response.status).toBe(404);
+        });
+
+        it('rejects an update with an empty request body', async () => {
+            const response = await adminAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({});
+
+            expect(response.status).toBe(400);
+        });
+
+        it('rejects an update containing an unsupported field', async () => {
+            const bookingBefore = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            const response = await adminAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({ id: 'CHANGED-BOOKING-ID' });
+
+            expect(response.status).toBe(400);
+
+            const bookingAfter = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            expect(bookingAfter.id).toBe(bookingBefore.id);
+        });
+
+        it('rejects invalid passenger information without changing the booking', async () => {
+            const bookingBefore = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            const response = await userAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({
+                    passengers: [{
+                        firstName: 'Invalid',
+                        lastName: 'Passenger',
+                        email: 'not-an-email',
+                        phone: ''
+                    }]
+                });
+
+            expect(response.status).toBe(400);
+
+            const bookingAfter = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            expect(bookingAfter.passengers).toEqual(
+                bookingBefore.passengers
+            );
+        });
+
+        it('rejects an update with a travel date in the past', async () => {
+            const bookingBefore = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            const response = await userAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({
+                    scheduleId: SCHEDULE_ID,
+                    tripId: TRIP_ID,
+                    ticketClass: 'standard',
+                    selectedDay: '2020-01-01'
+                });
+
+            expect(response.status).toBe(400);
+
+            const bookingAfter = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            expect(bookingAfter.selectedDay).toBe(bookingBefore.selectedDay);
+        });
+
+        it('returns 404 when an update references a missing schedule', async () => {
+            const bookingBefore = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            const response = await userAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({
+                    scheduleId: 900002,
+                    tripId: TRIP_ID,
+                    ticketClass: 'standard',
+                    selectedDay
+                });
+
+            expect(response.status).toBe(404);
+
+            const bookingAfter = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            expect(bookingAfter.scheduleId).toBe(bookingBefore.scheduleId);
+        });
+
+        it('returns 409 when the schedule becomes unavailable for a travel update', async () => {
+            const bookingBefore = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            await Schedule.updateOne(
+                { id: SCHEDULE_ID },
+                { $set: { status: false } }
+            );
+
+            const response = await userAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({
+                    scheduleId: SCHEDULE_ID,
+                    tripId: TRIP_ID,
+                    ticketClass: 'standard',
+                    selectedDay: '2027-01-01'
+                });
+
+            expect(response.status).toBe(409);
+
+            const bookingAfter = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            expect(bookingAfter.selectedDay).toBe(bookingBefore.selectedDay);
+        });
+
+        it('allows a passenger-only update when the schedule is unavailable', async () => {
+            await Schedule.updateOne(
+                { id: SCHEDULE_ID },
+                { $set: { status: false } }
+            );
+
+            const response = await userAgent
+                .put('/api/bookings/TEST-BOOKING-001')
+                .send({
+                    passengers: [{
+                        firstName: 'Passenger',
+                        lastName: 'Details Updated',
+                        email: USER_EMAIL,
+                        phone: '+256722222222'
+                    }]
+                });
+
+            expect(response.status).toBe(200);
+
+            const updatedBooking = await Booking.findOne({
+                id: 'TEST-BOOKING-001'
+            }).lean();
+
+            expect(updatedBooking.passengers[0].lastName).toBe(
+                'Details Updated'
+            );
+            expect(updatedBooking.passengers[0].phone).toBe(
+                '+256722222222'
+            );
         });
     });
 
