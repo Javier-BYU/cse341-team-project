@@ -61,17 +61,13 @@ const getUserByIdentifier = async (identifier) => {
         .lean();
 };
 
-// Retrieves a page of users matching the supplied access scope and filters.
+// Retrieves a page of users within the supplied access scope.
 const getUsers = async (
     page = 1,
     limit = 10,
     { role, search, userId } = {}
 ) => {
-    const query = {};
-
-    if (userId) {
-        query._id = userId;
-    }
+    const query = userId ? { _id: userId } : {};
 
     if (role) {
         const roleRecord = await Role.findOne({ name: role })
@@ -88,7 +84,6 @@ const getUsers = async (
     if (search) {
         const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const searchPattern = new RegExp(escapedSearch, 'i');
-
         query.$or = [
             { displayName: searchPattern },
             { username: searchPattern },

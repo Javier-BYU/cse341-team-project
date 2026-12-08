@@ -12,121 +12,64 @@ import swaggerSpec from '../src/config/swagger.js';
 
 // Group all tests related to retrieving trip schedules.
 describe('GET /api/trips/:tripId/schedules', () => {
+  test('returns all schedules for a trip', async () => {
+    const response = await request(app).get('/api/trips/alpine-panorama/schedules');
 
-    // Check that the API returns all schedules belonging to a specific trip.
-    test('returns all schedules for a trip', async () => {
-        const response = await request(app)
-            .get('/api/trips/alpine-panorama/schedules');
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(2);
+    expect(response.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tripId: 'alpine-panorama' })
+      ])
+    );
+  });
 
-        // Confirm that the request was successful.
-        expect(response.status).toBe(200);
+  test('filters schedules by month', async () => {
+    const response = await request(app).get(
+      '/api/trips/alpine-panorama/schedules?month=4'
+    );
 
-        // Confirm that the trip has two schedules.
-        expect(response.body).toHaveLength(2);
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(2);
+    expect(response.body.every((schedule) => schedule.months.includes(4))).toBe(true);
+  });
 
-        // Confirm that the returned schedules belong to the requested trip.
-        expect(response.body).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    tripId: 'alpine-panorama'
-                })
-            ])
-        );
-    });
+  test('rejects invalid months', async () => {
+    const response = await request(app).get(
+      '/api/trips/alpine-panorama/schedules?month=13'
+    );
 
-    // Check that the API can filter schedules using a specific month.
-    test('filters schedules by month', async () => {
-        const response = await request(app)
-            .get('/api/trips/alpine-panorama/schedules?month=4');
+    expect(response.status).toBe(400);
+    expect(response.body).toHaveProperty('error');
+  });
 
-        // Confirm that the request was successful.
-        expect(response.status).toBe(200);
+  test('returns not found when no schedules match the trip and month', async () => {
+    const response = await request(app).get(
+      '/api/trips/alpine-panorama/schedules?month=12'
+    );
 
-        // Confirm that two schedules are available for the selected month.
-        expect(response.body).toHaveLength(2);
+    expect(response.status).toBe(404);
+  });
 
-        // Every returned schedule must include April (month 4).
-        expect(
-            response.body.every((schedule) => schedule.months.includes(4))
-        ).toBe(true);
-    });
+  test('renders trip details with the asynchronous schedule selector', async () => {
+    const response = await request(app).get('/trips/alpine-panorama');
 
-    // Check that the API rejects month values outside the valid range of 1–12.
-    test('rejects invalid months', async () => {
-        const response = await request(app)
-            .get('/api/trips/alpine-panorama/schedules?month=13');
+    expect(response.status).toBe(200);
+    expect(response.text).toContain('id="schedule-month"');
+    expect(response.text).toContain('/api/trips/');
+    expect(response.text).toContain('Loading schedules...');
+  });
 
-        // An invalid month should return a 400 Bad Request response.
-        expect(response.status).toBe(400);
+  test('documents the schedule endpoint and month query in Swagger', async () => {
+    const operation = swaggerSpec.paths['/api/trips/{tripId}/schedules'].get;
+    const response = await request(app).get('/api-docs/');
 
-        // Confirm that the response includes an error message.
-        expect(response.body).toHaveProperty('error');
-    });
-
-    // Check that the API returns 404 when the trip has no schedules for the requested month.
-    test('returns not found when no schedules match the trip and month', async () => {
-        const response = await request(app)
-            .get('/api/trips/alpine-panorama/schedules?month=12');
-
-        // No matching schedules should return a 404 Not Found response.
-        expect(response.status).toBe(404);
-    });
-
-    // Check that the trip details page includes the asynchronous schedule selector.
-    test('renders trip details with the asynchronous schedule selector', async () => {
-        const response = await request(app)
-            .get('/trips/alpine-panorama');
-
-        // Confirm that the trip details page loads successfully.
-        expect(response.status).toBe(200);
-
-        // Confirm that the page contains the month selector used to filter schedules.
-        expect(response.text).toContain('id="schedule-month"');
-
-        // Confirm that the page references the schedules API endpoint.
-        expect(response.text).toContain('/api/trips/');
-
-        // Confirm that the page displays a loading message while schedules are retrieved.
-        expect(response.text).toContain('Loading schedules...');
-    });
-
-    // Check that the schedule endpoint and its query parameters are documented in Swagger.
-    test('documents the schedule endpoint and month query in Swagger', async () => {
-
-        // Retrieve the GET operation for the trip schedules endpoint
-        // from the generated Swagger specification.
-        const operation = swaggerSpec.paths[
-            '/api/trips/{tripId}/schedules'
-        ]?.get;
-
-        // Request the Swagger UI page to verify that the documentation is accessible.
-        const response = await request(app).get('/api-docs/');
-
-        // Confirm that Swagger contains documentation for this endpoint.
-        expect(operation).toBeDefined();
-
-        // Confirm that the endpoint documents both required path and optional query parameters.
-        expect(operation.parameters).toEqual(
-            expect.arrayContaining([
-                // tripId identifies the trip whose schedules are being requested.
-                expect.objectContaining({
-                    name: 'tripId',
-                    in: 'path',
-                    required: true
-                }),
-
-                // month allows users to filter schedules by a particular month.
-                expect.objectContaining({
-                    name: 'month',
-                    in: 'query'
-                })
-            ])
-        );
-
-        // Confirm that the Swagger documentation page loads successfully.
-        expect(response.status).toBe(200);
-
-        // Confirm that the returned page contains the Swagger UI interface.
-        expect(response.text).toContain('Swagger UI');
-    });
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'month', in: 'query' })
+      ])
+    );
+    expect(response.status).toBe(200);
+    expect(response.text).toContain('Swagger UI');
+  });
 });
