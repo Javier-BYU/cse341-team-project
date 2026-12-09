@@ -429,6 +429,14 @@ describe('Bookings API integration tests', () => {
             expect(response.body.total).toBe(2);
             expect(response.body.bookings).toHaveLength(2);
 
+            // Confirm the exact bookings on the start and end dates are included.
+            expect(
+                response.body.bookings.map((booking) => booking.id).sort()
+            ).toEqual([
+                'TEST-BOOKING-005',
+                'TEST-BOOKING-006'
+            ]);
+
             // Convert the requested date range into timestamps.
             const startTimestamp = new Date(
                 `${startDate}T00:00:00.000Z`
@@ -464,12 +472,44 @@ describe('Bookings API integration tests', () => {
             expect(response.status).toBe(400);
         });
 
+        it.each(['-1', '1.5', 'abc'])(
+            'rejects an invalid page value: %s',
+            async (page) => {
+                const response = await adminAgent
+                    .get(`/api/bookings?page=${page}`);
+
+                expect(response.status).toBe(400);
+            }
+        );
+
         it('rejects a limit other than ten', async () => {
             const response = await adminAgent
                 .get('/api/bookings?limit=5');
 
             expect(response.status).toBe(400);
         });
+
+        it.each(['not-a-date', '2026-02-30'])(
+            'rejects an invalid start date: %s',
+            async (startDate) => {
+                const response = await adminAgent
+                    .get(`/api/bookings?startDate=${startDate}`);
+
+                expect(response.status).toBe(400);
+                expect(response.body.error).toContain('Invalid start date');
+            }
+        );
+
+        it.each(['not-a-date', '2026-02-30'])(
+            'rejects an invalid end date: %s',
+            async (endDate) => {
+                const response = await adminAgent
+                    .get(`/api/bookings?endDate=${endDate}`);
+
+                expect(response.status).toBe(400);
+                expect(response.body.error).toContain('Invalid end date');
+            }
+        );
 
         it('rejects a date range where the start date is after the end date', async () => {
             // Use the seeded dates so this test does not depend on the current date.
