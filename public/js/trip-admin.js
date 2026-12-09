@@ -7,17 +7,62 @@ const message = document.getElementById('trip-admin-message');
 const previousButton = document.getElementById('trip-admin-previous');
 const nextButton = document.getElementById('trip-admin-next');
 const pageIndicator = document.getElementById('trip-admin-page-indicator');
+const regionFilter = document.getElementById('trip-admin-region');
+const seasonFilter = document.getElementById('trip-admin-season');
+const searchInput = document.getElementById('trip-admin-search');
 
 const startSelect = document.getElementById('trip-start');
 const endSelect = document.getElementById('trip-end');
 const scheduleContainer = document.getElementById('trip-schedules');
 
 let trips = [];
+let allTrips = [];
 let stations = [];
 let schedules = [];
 let currentPage = 1;
 let totalPages = 1;
 let isLoading = false;
+let activeRequest;
+let searchDebounce;
+let referenceDataPromise;
+
+const fetchAllTrips = async () => {
+    const firstPage = await fetchData('/api/trips?page=1&limit=100');
+    const allTrips = [...(firstPage.trips || [])];
+
+    for (let page = 2; page <= firstPage.totalPages; page += 1) {
+        const pageData = await fetchData(
+            `/api/trips?page=${page}&limit=100`
+        );
+
+        allTrips.push(...(pageData.trips || []));
+    }
+
+    return allTrips;
+};
+
+const loadReferenceData = async () => {
+    if (!referenceDataPromise) {
+        referenceDataPromise = (async () => {
+            try {
+                const [tripList, stationData, scheduleData] = await Promise.all([
+                    fetchAllTrips(),
+                    fetchData('/api/stations'),
+                    fetchData('/api/schedules')
+                ]);
+
+                allTrips = tripList;
+                stations = stationData.stations || [];
+                schedules = scheduleData.schedules || [];
+            } catch (error) {
+                referenceDataPromise = null;
+                throw error;
+            }
+        })();
+    }
+
+    await referenceDataPromise;
+};
 
 const showMessage = (text) => {
     message.textContent = text;
@@ -32,8 +77,8 @@ const escapeHtml = (value) =>
         "'": '&#39;'
     })[character]);
 
-const fetchData = async (url) => {
-    const response = await fetch(url);
+const fetchData = async (url, options = {}) => {
+    const response = await fetch(url, options);
     const data = await response.json();
 
     if (!response.ok) {
@@ -50,35 +95,103 @@ const updatePagination = () => {
     nextButton.disabled = isLoading || currentPage === totalPages;
 };
 
+const populateTripFilters = () => {
+    const selectedRegion = regionFilter.value;
+    const selectedSeason = seasonFilter.value;
+
+    const regions = [...new Set(allTrips.map((trip) => trip.region))]
+        .filter(Boolean)
+        .sort();
+
+    const seasons = [...new Set(allTrips.map((trip) => trip.bestSeason))]
+        .filter(Boolean)
+        .sort();
+
+    const regionStillExists = selectedRegion === 'all'
+        || regions.includes(selectedRegion);
+
+    const seasonStillExists = selectedSeason === 'all'
+        || seasons.includes(selectedSeason);
+
+    regionFilter.replaceChildren(new Option('All Regions', 'all'));
+    seasonFilter.replaceChildren(new Option('Any Season', 'all'));
+
+    regions.forEach((region) => {
+        regionFilter.add(new Option(region, region));
+    });
+
+    seasons.forEach((season) => {
+        seasonFilter.add(new Option(season, season));
+    });
+
+    regionFilter.value = regionStillExists ? selectedRegion : 'all';
+    seasonFilter.value = seasonStillExists ? selectedSeason : 'all';
+
+    return !regionStillExists || !seasonStillExists;
+};
+
 const loadData = async (page = currentPage) => {
-    if (isLoading) return;
+    if (activeRequest) {
+        activeRequest.abort();
+    }
+
+    activeRequest = new AbortController();
+    const requestSignal = activeRequest.signal;
 
     isLoading = true;
     loadingMessage.hidden = false;
     updatePagination();
 
     try {
-        const [tripData, stationData, scheduleData] = await Promise.all([
-            fetchData(`/api/trips?page=${page}&limit=10`),
-            fetchData('/api/stations'),
-            fetchData('/api/schedules')
-        ]);
+        await loadReferenceData();
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: '10'
+        });
+
+        if (regionFilter.value !== 'all') {
+            params.set('region', regionFilter.value);
+        }
+
+        if (seasonFilter.value !== 'all') {
+            params.set('season', seasonFilter.value);
+        }
+
+        if (searchInput.value.trim()) {
+            params.set('search', searchInput.value.trim());
+        }
+
+        const tripData = await fetchData(
+            `/api/trips?${params}`,
+            { signal: requestSignal }
+        );
 
         trips = tripData.trips || [];
-        stations = stationData.stations || [];
-        schedules = scheduleData.schedules || [];
 
         currentPage = tripData.page || page;
         totalPages = tripData.totalPages || 1;
 
         displayTrips();
         populateStationOptions();
+        const filtersChanged = populateTripFilters();
+
+        if (filtersChanged) {
+            currentPage = 1;
+            await loadData(1);
+            return;
+        }
     } catch (error) {
+        if (error.name === 'AbortError') {
+            return;
+        }
+
         showMessage(error.message);
     } finally {
-        loadingMessage.hidden = true;
-        isLoading = false;
-        updatePagination();
+        if (!requestSignal.aborted) {
+            loadingMessage.hidden = true;
+            isLoading = false;
+            updatePagination();
+        }
     }
 };
 
@@ -86,7 +199,7 @@ const displayTrips = () => {
     tripList.innerHTML = '';
 
     if (trips.length === 0) {
-        tripList.textContent = 'No trips found.';
+        tripList.textContent = 'No trips found';
         return;
     }
 
@@ -195,6 +308,7 @@ const deleteTrip = async (id) => {
 
         showMessage('Trip deleted successfully.');
         editor.hidden = true;
+        referenceDataPromise = null;
         await loadData(currentPage);
 
         if (currentPage > totalPages) {
@@ -276,6 +390,7 @@ form.addEventListener('submit', async (event) => {
         showMessage('Trip updated successfully.');
         editor.hidden = true;
         form.reset();
+        referenceDataPromise = null;
         await loadData(currentPage);
     } catch (error) {
         showMessage(error.message);
@@ -287,6 +402,15 @@ document.getElementById('trip-admin-cancel').addEventListener('click', () => {
     form.reset();
 });
 
+regionFilter.addEventListener('change', () => loadData(1));
+seasonFilter.addEventListener('change', () => loadData(1));
+searchInput.addEventListener('input', () => {
+    clearTimeout(searchDebounce);
+
+    searchDebounce = setTimeout(() => {
+        loadData(1);
+    }, 300);
+});
 previousButton.addEventListener('click', () => {
     if (currentPage > 1) {
         loadData(currentPage - 1);

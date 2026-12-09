@@ -14,6 +14,24 @@
 
     <section class="trip-admin-list-section">
         <h2>Existing Trips</h2>
+        <div id="trip-admin-filters">
+            <label for="trip-admin-region">Region:</label>
+            <select id="trip-admin-region">
+                <option value="all">All Regions</option>
+            </select>
+
+            <label for="trip-admin-season">Season:</label>
+            <select id="trip-admin-season">
+                <option value="all">Any Season</option>
+            </select>
+
+            <label for="trip-admin-search">Search trips:</label>
+            <input
+                id="trip-admin-search"
+                type="search"
+                placeholder="Name or description"
+            >
+        </div>
         <p id="trip-admin-loading">Loading trips...</p>
         <div id="trip-admin-list"></div>
 
