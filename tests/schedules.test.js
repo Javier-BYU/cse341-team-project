@@ -1,3 +1,4 @@
+
 import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
@@ -62,7 +63,15 @@ describe('GET /api/trips/:tripId/schedules', () => {
 
     expect(operation.parameters).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: 'month', in: 'query' })
+        expect.objectContaining({
+          name: 'tripId',
+          in: 'path',
+          required: true
+        }),
+        expect.objectContaining({
+          name: 'month',
+          in: 'query'
+        })
       ])
     );
     expect(scheduleByIdOperation).toBeDefined();

@@ -1,3 +1,4 @@
+
 import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
@@ -185,5 +186,20 @@ describe('User API role filter and keyword search', () => {
         expect(response.status).toBe(200);
         expect(response.text).toContain('id="users-role-filter"');
         expect(response.text).toContain('id="users-search"');
+    });
+
+    test('renders pagination controls on the admin user-management page', async () => {
+        const agent = await createAndSignIn({
+            displayName: 'Pagination Admin',
+            username: 'pagination-admin',
+            email: 'pagination-admin@example.com',
+            roleName: 'admin'
+        });
+
+        const response = await agent.get('/admin/users');
+
+        expect(response.status).toBe(200);
+        expect(response.text).toContain('id="users-previous"');
+        expect(response.text).toContain('id="users-next"');
     });
 });
