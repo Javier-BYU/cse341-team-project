@@ -1,5 +1,5 @@
 
-// Loads, filters, searches, and paginates the signed-in user's bookings.
+// Loads, filters, searches, edits, deletes, and paginates user bookings.
 document.addEventListener('DOMContentLoaded', () => {
     const bookingsList = document.getElementById('user-bookings-list');
     const rowTemplate = document.getElementById(
@@ -59,13 +59,44 @@ document.addEventListener('DOMContentLoaded', () => {
         'user-bookings-updated'
     );
 
+    const editDialog = document.getElementById(
+        'user-booking-edit-dialog'
+    );
+    const editForm = document.getElementById(
+        'user-booking-edit-form'
+    );
+    const editReference = document.getElementById(
+        'user-booking-edit-reference'
+    );
+    const editError = document.getElementById(
+        'user-booking-edit-error'
+    );
+    const passengerContainer = document.getElementById(
+        'user-booking-passengers'
+    );
+    const passengerTemplate = document.getElementById(
+        'user-booking-passenger-template'
+    );
+    const addPassengerButton = document.getElementById(
+        'user-booking-add-passenger'
+    );
+    const cancelEditButton = document.getElementById(
+        'user-booking-cancel'
+    );
+    const saveButton = document.getElementById(
+        'user-booking-save'
+    );
+
     if (
         !bookingsList ||
         !rowTemplate ||
         !loadingEl ||
         !errorEl ||
         !emptyEl ||
-        !table
+        !table ||
+        !editDialog ||
+        !editForm ||
+        !passengerTemplate
     ) {
         return;
     }
@@ -76,8 +107,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let filteredBookings = [];
     let currentPage = 1;
     let latestRequest = 0;
+    let editingBookingId = null;
+    let savingBooking = false;
 
-    // Safely display text without inserting HTML from the API.
+    // Safely convert values to strings.
     const getValue = (value, fallback = 'Not available') => {
         if (value === undefined || value === null || value === '') {
             return fallback;
@@ -86,15 +119,18 @@ document.addEventListener('DOMContentLoaded', () => {
         return String(value);
     };
 
-    // Return the booking's date in a consistent format.
-    const getBookingDate = (booking) => {
-        const value = booking.createdAt;
+    // Normalize email addresses for ownership comparisons.
+    const normalizeEmail = (email) => (
+        typeof email === 'string' ? email.trim().toLowerCase() : ''
+    );
 
-        if (!value) {
+    // Return the booking creation date.
+    const getBookingDate = (booking) => {
+        if (!booking.createdAt) {
             return null;
         }
 
-        const date = new Date(value);
+        const date = new Date(booking.createdAt);
 
         return Number.isNaN(date.getTime()) ? null : date;
     };
@@ -140,7 +176,113 @@ document.addEventListener('DOMContentLoaded', () => {
         return normalized;
     };
 
-    // Display a booking row using the HTML template.
+    // Create a passenger editor from the HTML template.
+    const createPassengerEditor = (passenger = {}) => {
+        const fragment = passengerTemplate.content.cloneNode(true);
+        const fieldset = fragment.querySelector('fieldset');
+
+        Object.keys(passenger).forEach((field) => {
+            const input = fieldset.querySelector(
+                `[data-passenger-field="${field}"]`
+            );
+
+            if (input) {
+                input.value = getValue(passenger[field], '');
+            }
+        });
+
+        return fragment;
+    };
+
+    // Update passenger editor controls.
+    const updatePassengerEditor = () => {
+        const passengerEditors = passengerContainer.querySelectorAll(
+            '.user-booking-passenger'
+        );
+
+        passengerEditors.forEach((fieldset, index) => {
+            fieldset.querySelector('legend').textContent =
+                `Passenger ${index + 1}`;
+
+            const removeButton = fieldset.querySelector(
+                '[data-action="remove-passenger"]'
+            );
+
+            removeButton.disabled = passengerEditors.length <= 1;
+        });
+
+        addPassengerButton.disabled = passengerEditors.length >= 8;
+    };
+
+    // Read passenger information from the edit form.
+    const readPassengerEditors = () => {
+        const passengerEditors = passengerContainer.querySelectorAll(
+            '.user-booking-passenger'
+        );
+
+        return Array.from(passengerEditors).map((fieldset) => {
+            const passenger = {};
+
+            fieldset.querySelectorAll('[data-passenger-field]').forEach(
+                (input) => {
+                    passenger[input.dataset.passengerField] =
+                        input.value.trim();
+                }
+            );
+
+            return passenger;
+        });
+    };
+
+    // Open the edit dialog for an existing booking.
+    const openEditDialog = (booking) => {
+        if (!booking || !booking.id) {
+            return;
+        }
+
+        if (
+            !Array.isArray(booking.passengers) ||
+            booking.passengers.length === 0
+        ) {
+            window.alert(
+                'Passenger information is unavailable for this booking.'
+            );
+            return;
+        }
+
+        editingBookingId = booking.id;
+        editReference.textContent = booking.id;
+        editError.hidden = true;
+        editError.textContent = '';
+
+        passengerContainer.replaceChildren();
+
+        booking.passengers.forEach((passenger) => {
+            passengerContainer.append(
+                createPassengerEditor(passenger)
+            );
+        });
+
+        updatePassengerEditor();
+
+        editDialog.showModal();
+    };
+
+    // Close the edit dialog and reset its state.
+    const closeEditDialog = () => {
+        if (savingBooking) {
+            return;
+        }
+
+        editDialog.close();
+        editForm.reset();
+        passengerContainer.replaceChildren();
+        editingBookingId = null;
+        editError.hidden = true;
+        editError.textContent = '';
+    };
+
+    // Display a booking row.
     const createBookingRow = (booking) => {
         const fragment = rowTemplate.content.cloneNode(true);
         const row = fragment.querySelector('tr');
@@ -149,6 +291,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const confirmationLink = row.querySelector(
             '[data-field="confirmation-link"]'
         );
+
+        row.dataset.bookingId = bookingId || '';
 
         row.querySelector('[data-field="id"]').textContent =
             getValue(bookingId);
@@ -162,8 +306,12 @@ document.addEventListener('DOMContentLoaded', () => {
         row.querySelector('[data-field="travel-day"]').textContent =
             getValue(booking.selectedDay);
 
+        const passengerCount = Array.isArray(booking.passengers)
+            ? booking.passengers.length
+            : Number(booking.passengerCount) || 0;
+
         row.querySelector('[data-field="passengers"]').textContent =
-            getValue(booking.passengerCount, '0');
+            String(passengerCount);
 
         row.querySelector('[data-field="created-at"]').textContent =
             formatDate(booking.createdAt);
@@ -176,19 +324,25 @@ document.addEventListener('DOMContentLoaded', () => {
             confirmationLink.textContent = 'Unavailable';
         }
 
+        const editButton = row.querySelector('[data-action="edit"]');
+        const deleteButton = row.querySelector('[data-action="delete"]');
+
+        editButton.dataset.bookingId = bookingId || '';
+        deleteButton.dataset.bookingId = bookingId || '';
+
         return fragment;
     };
 
-    // Update the booking count and passenger count for the current page.
+    // Update dashboard statistics.
     const updateStatistics = (pageBookings) => {
         bookingsCount.textContent = String(filteredBookings.length);
 
         const passengerTotal = pageBookings.reduce((total, booking) => {
-            const count = Number(booking.passengerCount);
+            const count = Array.isArray(booking.passengers)
+                ? booking.passengers.length
+                : Number(booking.passengerCount) || 0;
 
-            return total + (
-                Number.isFinite(count) && count > 0 ? count : 0
-            );
+            return total + count;
         }, 0);
 
         passengersCount.textContent = String(passengerTotal);
@@ -197,6 +351,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Display the current page of filtered bookings.
     const renderBookings = () => {
         const startIndex = (currentPage - 1) * pageSize;
+
         const pageBookings = filteredBookings.slice(
             startIndex,
             startIndex + pageSize
@@ -221,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
         previousButton.disabled = currentPage <= 1;
         nextButton.disabled = currentPage >= totalPages;
 
-        pagination.hidden = filteredBookings.length <= pageSize;
+        pagination.hidden = filteredBookings.length === 0;
         table.hidden = pageBookings.length === 0;
 
         updateStatistics(pageBookings);
@@ -248,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // Apply the selected filters and search to personal bookings only.
+    // Apply search and filters to the user's bookings.
     const applyFilters = () => {
         const searchTerm = searchInput.value.trim().toLowerCase();
         const selectedClass = ticketClassFilter.value;
@@ -318,7 +473,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderBookings();
     };
 
-    // Retrieve bookings belonging to the signed-in user.
+    // Load bookings belonging to the signed-in user.
     const loadBookings = async () => {
         const requestId = ++latestRequest;
 
@@ -349,9 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await response.json();
 
             if (!Array.isArray(data.bookings)) {
-                throw new Error(
-                    'The bookings response is invalid.'
-                );
+                throw new Error('The bookings response is invalid.');
             }
 
             if (requestId !== latestRequest) {
@@ -360,7 +513,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             allBookings = data.bookings;
 
-            // Show the newest bookings first.
             allBookings.sort((first, second) => {
                 const firstDate = getBookingDate(first);
                 const secondDate = getBookingDate(second);
@@ -398,6 +550,148 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // Save passenger changes without reloading the page.
+    const saveBooking = async (event) => {
+        event.preventDefault();
+
+        if (!editingBookingId || savingBooking) {
+            return;
+        }
+
+        if (!editForm.reportValidity()) {
+            return;
+        }
+
+        const passengers = readPassengerEditors();
+
+        if (passengers.length < 1 || passengers.length > 8) {
+            editError.textContent =
+                'A booking must have between 1 and 8 passengers.';
+            editError.hidden = false;
+            return;
+        }
+
+        savingBooking = true;
+        saveButton.disabled = true;
+        addPassengerButton.disabled = true;
+        editError.hidden = true;
+
+        try {
+            const response = await fetch(
+                `/api/bookings/${encodeURIComponent(editingBookingId)}`,
+                {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json'
+                    },
+                    body: JSON.stringify({ passengers })
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error || 'Unable to update this booking.'
+                );
+            }
+
+            const updatedBooking = data.booking;
+
+            allBookings = allBookings.map((booking) => (
+                booking.id === editingBookingId
+                    ? {
+                        ...booking,
+                        ...updatedBooking,
+                        passengerCount: updatedBooking.passengers.length
+                    }
+                    : booking
+            ));
+
+            editDialog.close();
+            editForm.reset();
+            passengerContainer.replaceChildren();
+            editingBookingId = null;
+
+            applyFilters();
+
+            updatedEl.textContent =
+                `Booking updated at ${new Date().toLocaleTimeString()}`;
+
+            updatedEl.hidden = false;
+        } catch (error) {
+            console.error('Unable to update booking:', error);
+
+            editError.textContent = error.message;
+            editError.hidden = false;
+        } finally {
+            savingBooking = false;
+            saveButton.disabled = false;
+            updatePassengerEditor();
+        }
+    };
+
+    // Delete a booking without reloading the page.
+    const deleteBooking = async (bookingId) => {
+        if (!bookingId) {
+            return;
+        }
+
+        const confirmed = window.confirm(
+            `Are you sure you want to delete booking ${bookingId}? This action cannot be undone.`
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            const response = await fetch(
+                `/api/bookings/${encodeURIComponent(bookingId)}`,
+                {
+                    method: 'DELETE',
+                    headers: {
+                        Accept: 'application/json'
+                    }
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error || 'Unable to delete this booking.'
+                );
+            }
+
+            allBookings = allBookings.filter(
+                (booking) => booking.id !== bookingId
+            );
+
+            const totalPages = Math.max(
+                1,
+                Math.ceil(
+                    allBookings.length / pageSize
+                )
+            );
+
+            if (currentPage > totalPages) {
+                currentPage = totalPages;
+            }
+
+            applyFilters();
+
+            updatedEl.textContent =
+                `Booking deleted at ${new Date().toLocaleTimeString()}`;
+
+            updatedEl.hidden = false;
+        } catch (error) {
+            console.error('Unable to delete booking:', error);
+            window.alert(error.message);
+        }
+    };
+
     // Clear all filters and search terms.
     const clearFilters = () => {
         searchInput.value = '';
@@ -408,7 +702,78 @@ document.addEventListener('DOMContentLoaded', () => {
         applyFilters();
     };
 
-    // Search personal bookings.
+    // Handle edit and delete actions using event delegation.
+    bookingsList.addEventListener('click', (event) => {
+        const editButton = event.target.closest('[data-action="edit"]');
+        const deleteButton = event.target.closest('[data-action="delete"]');
+
+        if (editButton) {
+            const booking = allBookings.find(
+                (item) => item.id === editButton.dataset.bookingId
+            );
+
+            if (booking) {
+                openEditDialog(booking);
+            }
+
+            return;
+        }
+
+        if (deleteButton) {
+            deleteBooking(deleteButton.dataset.bookingId);
+        }
+    });
+
+    // Add a passenger editor.
+    addPassengerButton.addEventListener('click', () => {
+        const currentCount = passengerContainer.querySelectorAll(
+            '.user-booking-passenger'
+        ).length;
+
+        if (currentCount >= 8) {
+            return;
+        }
+
+        passengerContainer.append(createPassengerEditor());
+        updatePassengerEditor();
+    });
+
+    // Remove a passenger editor.
+    passengerContainer.addEventListener('click', (event) => {
+        const removeButton = event.target.closest(
+            '[data-action="remove-passenger"]'
+        );
+
+        if (!removeButton) {
+            return;
+        }
+
+        const passengerEditors = passengerContainer.querySelectorAll(
+            '.user-booking-passenger'
+        );
+
+        if (passengerEditors.length <= 1) {
+            return;
+        }
+
+        removeButton.closest('fieldset').remove();
+        updatePassengerEditor();
+    });
+
+    // Save passenger changes.
+    editForm.addEventListener('submit', saveBooking);
+
+    // Cancel editing.
+    cancelEditButton.addEventListener('click', closeEditDialog);
+
+    // Close the dialog when the user presses Escape.
+    editDialog.addEventListener('cancel', (event) => {
+        if (savingBooking) {
+            event.preventDefault();
+        }
+    });
+
+    // Search bookings.
     searchInput.addEventListener('input', applyFilters);
 
     // Filter by ticket class.
@@ -418,10 +783,10 @@ document.addEventListener('DOMContentLoaded', () => {
     startDateInput.addEventListener('change', applyFilters);
     endDateInput.addEventListener('change', applyFilters);
 
-    // Clear all filters.
+    // Clear filters.
     clearFiltersButton.addEventListener('click', clearFilters);
 
-    // Refresh the user's bookings.
+    // Refresh bookings.
     refreshButton.addEventListener('click', loadBookings);
 
     // Retry after a loading error.
