@@ -1,8 +1,46 @@
 import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
+import { getDb } from '../src/db/connect.js';
+import { createUser } from '../src/models/users.js';
 import seededTrips from '../src/db/seeds/trips.json' with { type: 'json' };
 import swaggerSpec from '../src/config/swagger.js';
+
+const createAndSignIn = async (roleName) => {
+    const username = `${roleName}-trip-test`;
+    await createUser({
+        displayName: `${roleName} Trip Test`,
+        username,
+        email: `${username}@example.com`,
+        password: 'password123',
+        roleName
+    });
+
+    const agent = request.agent(app);
+    const response = await agent
+        .post('/login')
+        .type('form')
+        .send({ identifier: username, password: 'password123' });
+
+    expect(response.status).toBe(302);
+
+    return agent;
+};
+
+const newTrip = {
+    id: 'test-trip-api-create',
+    name: 'Test Trip API Create',
+    description: 'A trip created by the trips API test.',
+    region: 'central',
+    startStation: 'nagoya',
+    endStation: 'toyama',
+    duration: '3 hours',
+    distance: 100,
+    highlights: ['Test highlight'],
+    bestSeason: 'spring',
+    operatingMonths: [4, 5],
+    imageUrl: '/images/routes/alpine-panorama.png'
+};
 
 describe('Trip API', () => {
     test('returns trips and pagination metadata with default values', async () => {
@@ -160,5 +198,87 @@ describe('Trip API', () => {
 
         expect(response.status).toBe(404);
         expect(response.body).toEqual({ error: 'Trip not found' });
+    });
+
+    test('creates a trip as an admin and persists it in the test database', async () => {
+        const admin = await createAndSignIn('admin');
+        const response = await admin.post('/api/trips').send(newTrip);
+
+        expect(response.status).toBe(201);
+        expect(response.body).toMatchObject({
+            message: 'Trip created successfully',
+            trip: newTrip
+        });
+
+        const storedTrip = await getDb()
+            .collection('trips')
+            .findOne({ id: newTrip.id });
+        expect(storedTrip).toMatchObject(newTrip);
+    });
+
+    test('updates a trip as an admin and persists the change', async () => {
+        const admin = await createAndSignIn('admin');
+        const response = await admin
+            .put('/api/trips/alpine-panorama')
+            .send({ name: 'Updated Alpine Panorama Express' });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            message: 'Trip updated successfully',
+            trip: {
+                id: 'alpine-panorama',
+                name: 'Updated Alpine Panorama Express'
+            }
+        });
+
+        const storedTrip = await getDb()
+            .collection('trips')
+            .findOne({ id: 'alpine-panorama' });
+        expect(storedTrip.name).toBe('Updated Alpine Panorama Express');
+    });
+
+    test('deletes a trip as an admin and removes it from the test database', async () => {
+        const admin = await createAndSignIn('admin');
+        const response = await admin.delete('/api/trips/alpine-panorama');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            message: 'Trip deleted successfully',
+            trip: { id: 'alpine-panorama' }
+        });
+
+        const storedTrip = await getDb()
+            .collection('trips')
+            .findOne({ id: 'alpine-panorama' });
+        expect(storedTrip).toBeNull();
+    });
+
+    test('requires an admin to create, update, or delete trips', async () => {
+        const requests = [
+            ['create', (agent) => agent.post('/api/trips').send(newTrip)],
+            [
+                'update',
+                (agent) => agent
+                    .put('/api/trips/alpine-panorama')
+                    .send({ name: 'Unauthorized Update' })
+            ],
+            ['delete', (agent) => agent.delete('/api/trips/alpine-panorama')]
+        ];
+
+        for (const [operation, sendRequest] of requests) {
+            const signedOutResponse = await sendRequest(request(app));
+            expect(signedOutResponse.status, `signed out: ${operation}`).toBe(401);
+        }
+
+        const user = await createAndSignIn('user');
+        for (const [operation, sendRequest] of requests) {
+            const userResponse = await sendRequest(user);
+            expect(userResponse.status, `regular user: ${operation}`).toBe(403);
+        }
+
+        const trips = getDb().collection('trips');
+        expect(await trips.findOne({ id: newTrip.id })).toBeNull();
+        expect((await trips.findOne({ id: 'alpine-panorama' })).name)
+            .toBe('Alpine Panorama Express');
     });
 });
