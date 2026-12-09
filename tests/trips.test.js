@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
+import { getDb } from '../src/db/connect.js';
 import seededTrips from '../src/db/seeds/trips.json' with { type: 'json' };
+import seededStations from '../src/db/seeds/stations.json' with { type: 'json' };
 import swaggerSpec from '../src/config/swagger.js';
 
 describe('Trip API', () => {
@@ -150,6 +152,67 @@ describe('Trip API', () => {
         expect(response.body).toMatchObject({
             id: 'alpine-panorama',
             name: 'Alpine Panorama Express'
+        });
+    });
+
+    test('returns an alpine trip whose station references resolve in the database', async () => {
+        const response = await request(app).get('/api/trips/alpine-panorama');
+
+        expect(response.status).toBe(200);
+        expect(response.headers['content-type']).toContain('application/json');
+        expect(response.body).toMatchObject({
+            id: 'alpine-panorama',
+            startStation: 'nagoya',
+            endStation: 'toyama'
+        });
+
+        const stations = getDb().collection('stations');
+        const originStation = await stations.findOne({
+            id: response.body.startStation
+        });
+        const destinationStation = await stations.findOne({
+            id: response.body.endStation
+        });
+
+        expect(originStation).not.toBeNull();
+        expect(originStation.name).toBe('Nagoya Station');
+        expect(destinationStation).not.toBeNull();
+        expect(destinationStation.name).toBe('Toyama Station');
+    });
+
+    test('retrieves the alpine trip origin and destination from the station API', async () => {
+        const tripResponse = await request(app).get('/api/trips/alpine-panorama');
+
+        expect(tripResponse.status).toBe(200);
+
+        const { startStation, endStation } = tripResponse.body;
+        const [originResponse, destinationResponse] = await Promise.all([
+            request(app).get(`/api/stations/${startStation}`),
+            request(app).get(`/api/stations/${endStation}`)
+        ]);
+        const seededOrigin = seededStations.find(({ id }) => id === startStation);
+        const seededDestination = seededStations.find(({ id }) => id === endStation);
+
+        expect(originResponse.status).toBe(200);
+        expect(originResponse.headers['content-type']).toContain('application/json');
+        expect(originResponse.body).toMatchObject({
+            id: startStation,
+            name: 'Nagoya Station',
+            prefecture: seededOrigin.prefecture,
+            region: seededOrigin.region,
+            facilities: seededOrigin.facilities,
+            description: seededOrigin.description
+        });
+
+        expect(destinationResponse.status).toBe(200);
+        expect(destinationResponse.headers['content-type']).toContain('application/json');
+        expect(destinationResponse.body).toMatchObject({
+            id: endStation,
+            name: 'Toyama Station',
+            prefecture: seededDestination.prefecture,
+            region: seededDestination.region,
+            facilities: seededDestination.facilities,
+            description: seededDestination.description
         });
     });
 
