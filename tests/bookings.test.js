@@ -489,6 +489,74 @@ describe('Bookings API integration tests', () => {
         });
     });
 
+
+
+    // Individual read tests verify booking ownership and authentication.
+    describe('GET /api/bookings/:id', () => {
+        it('returns 401 when an unauthenticated user requests a booking', async () => {
+            const response = await request(app)
+                .get('/api/bookings/TEST-BOOKING-001');
+
+            expect(response.status).toBe(401);
+            expect(response.body.error).toBe(
+                'Authentication required.'
+            );
+        });
+
+        it('allows an administrator to retrieve another users booking', async () => {
+            const response = await adminAgent
+                .get('/api/bookings/TEST-BOOKING-002');
+
+            expect(response.status).toBe(200);
+            expect(response.body.booking).toBeDefined();
+            expect(response.body.booking.id).toBe(
+                'TEST-BOOKING-002'
+            );
+
+            expect(response.body.booking.passengers[0].email).toBe(
+                OTHER_USER_EMAIL
+            );
+        });
+
+        it('allows a standard user to retrieve their own booking', async () => {
+            const response = await userAgent
+                .get('/api/bookings/TEST-BOOKING-001');
+
+            expect(response.status).toBe(200);
+            expect(response.body.booking).toBeDefined();
+            expect(response.body.booking.id).toBe(
+                'TEST-BOOKING-001'
+            );
+
+            expect(
+                response.body.booking.passengers.some(
+                    (passenger) => passenger.email === USER_EMAIL
+                )
+            ).toBe(true);
+        });
+
+        it('returns 403 when a standard user requests another users booking', async () => {
+            const response = await userAgent
+                .get('/api/bookings/TEST-BOOKING-002');
+
+            expect(response.status).toBe(403);
+            expect(response.body.error).toBe(
+                'You can only view bookings where you are a passenger.'
+            );
+        });
+
+        it('returns 404 when the requested booking does not exist', async () => {
+            const response = await adminAgent
+                .get('/api/bookings/DOES-NOT-EXIST');
+
+            expect(response.status).toBe(404);
+            expect(response.body.error).toBe(
+                'Booking not found.'
+            );
+        });
+    });
+
+
     // Create tests check valid bookings and reject invalid booking information.
     describe('POST /api/bookings', () => {
         it('creates a valid booking and saves it to the database', async () => {
