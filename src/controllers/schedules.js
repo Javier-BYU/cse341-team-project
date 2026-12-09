@@ -2,6 +2,7 @@
 import {
     getSchedulesByTripId,
     getAllSchedules,
+    getScheduleById,
     createSchedule as saveSchedule,
     updateScheduleTrip
 } from '../models/schedules.js';
@@ -20,6 +21,27 @@ export async function getAllSchedulesController(req, res) {
 
         return res.status(500).json({
             error: 'Failed to fetch schedules'
+        });
+    }
+}
+
+// Retrieves one schedule by its numeric ID.
+export async function getScheduleByIdController(req, res) {
+    try {
+        const schedule = await getScheduleById(req.params.id);
+
+        if (!schedule) {
+            return res.status(404).json({
+                error: 'Schedule not found'
+            });
+        }
+
+        return res.status(200).json({ schedule });
+    } catch (error) {
+        console.error('Error fetching schedule:', error);
+
+        return res.status(500).json({
+            error: 'Failed to fetch schedule'
         });
     }
 }

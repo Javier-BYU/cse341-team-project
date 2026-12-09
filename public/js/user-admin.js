@@ -83,7 +83,7 @@ const hookUserAdmin = () => {
         nextButton.disabled = currentPage >= totalPages;
     };
 
-    // Load the current filtered page of user accounts from the API.
+    // Load user accounts from the API.
     const loadUsers = async (clearStatus = true) => {
         const requestId = ++latestRequest;
         loadingEl.hidden = false;
@@ -117,7 +117,13 @@ const hookUserAdmin = () => {
 
             const data = await response.json();
 
-            if (!Array.isArray(data.users)) {
+            if (
+                !Array.isArray(data.users) ||
+                !Number.isInteger(data.page) ||
+                data.page < 1 ||
+                !Number.isInteger(data.totalPages) ||
+                data.totalPages < 1
+            ) {
                 throw new Error('The users response is invalid.');
             }
 
@@ -125,10 +131,7 @@ const hookUserAdmin = () => {
                 return;
             }
 
-            if (
-                Number.isInteger(data.totalPages) &&
-                currentPage > data.totalPages
-            ) {
+            if (currentPage > data.totalPages) {
                 currentPage = data.totalPages;
                 await loadUsers(false);
                 return;
