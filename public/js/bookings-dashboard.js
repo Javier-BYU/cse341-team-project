@@ -1,6 +1,8 @@
 
 // Loads, displays, filters, edits, and deletes bookings through the API.
 document.addEventListener('DOMContentLoaded', () => {
+    const dashboard = document.getElementById('bookings-dashboard');
+
     const loadingEl = document.getElementById('bookings-loading');
     const errorEl = document.getElementById('bookings-error');
     const errorMessageEl = document.getElementById(
@@ -41,7 +43,6 @@ document.addEventListener('DOMContentLoaded', () => {
         'bookings-page-indicator'
     );
 
-    // Administrator-only elements may not exist for regular users.
     const actionsHeading = document.getElementById(
         'bookings-actions-heading'
     );
@@ -68,14 +69,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const editCancelButton = document.getElementById('booking-edit-cancel');
     const formErrorEl = document.getElementById('booking-form-error');
 
-    // Check the elements required by both dashboard roles.
     if (
-        !loadingEl || !errorEl || !errorMessageEl || !emptyEl
-        || !noResultsEl || !tableEl || !listEl || !countEl
-        || !passengersCountEl || !templateEl || !refreshButton
-        || !retryButton || !updatedEl || !searchInput
-        || !paginationEl || !previousButton || !nextButton
-        || !pageIndicator
+        !dashboard || !loadingEl || !errorEl || !errorMessageEl
+        || !emptyEl || !noResultsEl || !tableEl || !listEl
+        || !countEl || !passengersCountEl || !templateEl
+        || !refreshButton || !retryButton || !updatedEl
+        || !searchInput || !paginationEl || !previousButton
+        || !nextButton || !pageIndicator
     ) {
         console.error('The bookings dashboard is missing required elements.');
         return;
@@ -83,14 +83,48 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const pageSize = 10;
 
+    const isAdmin = dashboard.dataset.isAdmin === 'true';
+
+    const currentUserEmail = (
+        dashboard.dataset.userEmail || ''
+    ).trim().toLowerCase();
+
     let currentPage = 1;
     let totalPages = 1;
     let isLoading = false;
-    let isAdmin = false;
     let isSaving = false;
     let editingBookingId = null;
 
     const bookingsById = new Map();
+
+    // Normalizes email addresses before comparing ownership.
+    const normalizeEmail = (email) => (
+        typeof email === 'string'
+            ? email.trim().toLowerCase()
+            : ''
+    );
+
+    // Determines whether the signed-in user can manage a booking.
+    const canManageBooking = (booking) => {
+        if (!booking) {
+            return false;
+        }
+
+        if (isAdmin) {
+            return true;
+        }
+
+        if (
+            !currentUserEmail
+            || !Array.isArray(booking.passengers)
+        ) {
+            return false;
+        }
+
+        return booking.passengers.some((passenger) => (
+            normalizeEmail(passenger?.email) === currentUserEmail
+        ));
+    };
 
     // Checks whether any server-side filter is currently selected.
     const hasActiveFilters = () => (
@@ -224,7 +258,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 fragment.append(option);
             });
 
-            // Preserve the existing "All ticket classes" option.
             const firstOption = ticketClassFilter.options[0];
 
             if (firstOption) {
@@ -430,12 +463,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }));
     };
 
-    // Opens the edit dialog and fills it with the selected booking.
+    // Opens the edit dialog for a booking the user is allowed to manage.
     const openEditDialog = (booking) => {
         if (
-            !isAdmin || !booking || !editModal || !editForm
-            || !editReference || !editSchedule || !editTrip
-            || !editTicket || !editDay || !passengerEditor
+            !canManageBooking(booking)
+            || !editModal || !editForm || !editReference
+            || !editSchedule || !editTrip || !editTicket
+            || !editDay || !passengerEditor
         ) {
             return;
         }
@@ -446,7 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
         editSchedule.value = booking.scheduleId ?? '';
         editTrip.value = booking.tripId ?? '';
         editTicket.value = booking.ticketClass ?? '';
-        editDay.value = String(booking.selectedDay || '').toLowerCase();
+        editDay.value = String(booking.selectedDay || '').slice(0, 10);
 
         passengerEditor.replaceChildren();
 
@@ -492,9 +526,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         bookingsById.clear();
 
-        // The Actions heading only exists in the administrator view.
         if (actionsHeading) {
-            actionsHeading.hidden = !isAdmin;
+            actionsHeading.hidden = false;
         }
 
         bookings.forEach((booking) => {
@@ -526,22 +559,21 @@ document.addEventListener('DOMContentLoaded', () => {
             row.querySelector('[data-field="created-at"]').textContent =
                 bookingDate;
 
-            // Regular-user rows do not contain an Actions cell.
             const actionCell = row.querySelector(
                 '.booking-actions-cell'
             );
 
+            // Only administrators and existing passengers see the controls.
+            const canManage = canManageBooking(booking);
+
             if (actionCell) {
-                actionCell.hidden = !isAdmin;
+                actionCell.hidden = !canManage;
             }
 
-            if (isAdmin) {
-                tableRow.dataset.bookingId = booking.id;
+            tableRow.dataset.bookingId = String(booking.id);
 
-                bookingsById.set(String(booking.id), booking);
-            }
+            bookingsById.set(String(booking.id), booking);
 
-            // Include the main booking details in page-level search.
             const searchText = [
                 booking.id,
                 booking.tripId,
@@ -622,9 +654,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? payload.bookings
                 : [];
 
-            // The API determines whether the signed-in user is an admin.
-            isAdmin = payload.canManageBookings === true;
-
             const total = Number.isFinite(Number(payload.total))
                 ? Number(payload.total)
                 : bookings.length;
@@ -644,8 +673,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? Number(payload.page)
                 : page;
 
-            // If the requested page no longer exists, load the last
-            // available page instead.
             if (currentPage > totalPages) {
                 isLoading = false;
                 await loadBookings(totalPages);
@@ -704,12 +731,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // Handles administrator booking edits and deletions.
+    // Handles booking edits and deletions for authorized users.
     listEl.addEventListener('click', async (event) => {
-        if (!isAdmin) {
-            return;
-        }
-
         const actionButton = event.target.closest('[data-action]');
 
         if (!actionButton) {
@@ -725,7 +748,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const booking = bookingsById.get(String(bookingId));
 
-        if (!booking) {
+        if (!booking || !canManageBooking(booking)) {
+            window.alert(
+                'You are not allowed to manage this booking.'
+            );
             return;
         }
 
@@ -749,13 +775,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const response = await fetch(
                     `/api/bookings/${encodeURIComponent(bookingId)}`,
                     {
-                        method: 'DELETE'
+                        method: 'DELETE',
+                        headers: {
+                            Accept: 'application/json'
+                        }
                     }
                 );
 
                 const payload = await readApiResponse(response);
 
-                console.info(
+                window.alert(
                     payload.message || 'Booking deleted successfully.'
                 );
 
@@ -769,18 +798,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Attach administrator edit-form behavior only when the form exists.
+    // Attaches edit-form behavior when the form exists.
     if (
         editForm && editModal && editReference && editSchedule
         && editTrip && editTicket && editDay && passengerEditor
         && addPassengerButton && editSaveButton
         && editCloseButton && editCancelButton
     ) {
-        // Submits the edited booking.
         editForm.addEventListener('submit', async (event) => {
             event.preventDefault();
 
-            if (!isAdmin || !editingBookingId || isSaving) {
+            if (!editingBookingId || isSaving) {
+                return;
+            }
+
+            const booking = bookingsById.get(String(editingBookingId));
+
+            if (!booking || !canManageBooking(booking)) {
+                showFormError(
+                    'You are not allowed to update this booking.'
+                );
                 return;
             }
 
@@ -828,7 +865,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/json'
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json'
                         },
                         body: JSON.stringify(bookingData)
                     }
@@ -836,7 +874,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const payload = await readApiResponse(response);
 
-                console.info(
+                window.alert(
                     payload.message || 'Booking updated successfully.'
                 );
 
@@ -856,23 +894,19 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Add passenger to the edit form.
         addPassengerButton.addEventListener('click', () => {
             addPassenger();
         });
 
-        // Close the edit form.
         editCloseButton.addEventListener('click', closeEditDialog);
         editCancelButton.addEventListener('click', closeEditDialog);
 
-        // Close the dialog when clicking outside its panel.
         editModal.addEventListener('click', (event) => {
             if (event.target === editModal) {
                 closeEditDialog();
             }
         });
 
-        // Close the dialog with the Escape key.
         document.addEventListener('keydown', (event) => {
             if (
                 event.key === 'Escape'
@@ -884,41 +918,34 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Refresh the current page.
     refreshButton.addEventListener('click', () => {
         loadBookings(currentPage);
     });
 
-    // Retry after a loading error.
     retryButton.addEventListener('click', () => {
         loadBookings(currentPage);
     });
 
-    // Search within the currently displayed page.
     searchInput.addEventListener('input', filterBookings);
 
-    // Apply the ticket-class filter and return to the first page.
     if (ticketClassFilter) {
         ticketClassFilter.addEventListener('change', () => {
             loadBookings(1);
         });
     }
 
-    // Apply the start-date filter and return to the first page.
     if (startDateFilter) {
         startDateFilter.addEventListener('change', () => {
             loadBookings(1);
         });
     }
 
-    // Apply the end-date filter and return to the first page.
     if (endDateFilter) {
         endDateFilter.addEventListener('change', () => {
             loadBookings(1);
         });
     }
 
-    // Clear all filters and reload the first page.
     if (clearFiltersButton) {
         clearFiltersButton.addEventListener('click', () => {
             if (ticketClassFilter) {
@@ -937,25 +964,21 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Navigate to the previous page.
     previousButton.addEventListener('click', () => {
         if (currentPage > 1 && !isLoading) {
             loadBookings(currentPage - 1);
         }
     });
 
-    // Navigate to the next page.
     nextButton.addEventListener('click', () => {
         if (currentPage < totalPages && !isLoading) {
             loadBookings(currentPage + 1);
         }
     });
 
-    // Show pagination immediately, including before the first API response.
     paginationEl.hidden = false;
     updatePagination();
 
-    // Load ticket classes and the first bookings page.
     const initializeDashboard = async () => {
         await loadTicketClasses();
         await loadBookings(1);

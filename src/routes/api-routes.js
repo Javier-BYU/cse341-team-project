@@ -29,6 +29,7 @@ import {
     getAllBookings,
     createBookingApi,
     getMyBookings,
+    getBookingByIdApi,
     updateBookingApi,
     deleteBookingApi
 } from '../controllers/bookings.js';
@@ -45,9 +46,104 @@ import {
     requireApiRole
 } from '../middleware/auth.js';
 
+import {
+    getAllUsers,
+    updateUser,
+    deleteUser
+} from '../controllers/users.js';
+
 const router = Router();
 
 router.use('/users', usersRoutes);
+
+/**
+ * @swagger
+ * /api/users:
+ *   get:
+ *     tags: [Users]
+ *     summary: Get users accessible to the logged-in administrator
+ *     security:
+ *       - sessionAuth: []
+ *     responses:
+ *       200:
+ *         description: Users retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 users:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/User'
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       500:
+ *         description: Failed to fetch users
+ */
+router.get('/users', requireApiRole('admin'), getAllUsers);
+
+/**
+ * @swagger
+ * /api/users/{id}:
+ *   put:
+ *     tags: [Users]
+ *     summary: Update a user account
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/User'
+ *     responses:
+ *       200:
+ *         description: User updated successfully
+ *       400:
+ *         description: Invalid user information
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Access forbidden
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to update user
+ *
+ *   delete:
+ *     tags: [Users]
+ *     summary: Delete a user account
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: User deleted successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin access required
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to delete user
+ */
+router.put('/users/:id', requireApiLogin, updateUser);
+router.delete('/users/:id', requireApiRole('admin'), deleteUser);
 
 /**
  * @swagger
@@ -256,7 +352,6 @@ router.get('/trips/:tripId/schedules', (req, res) => {
  *         description: Trip not found
  */
 router.get('/schedules', getAllSchedulesController);
-router.get('/schedules/:id', getScheduleByIdController);
 router.post('/schedules', createSchedule);
 
 /**
@@ -269,13 +364,25 @@ router.post('/schedules', createSchedule);
  *       - in: path
  *         name: id
  *         required: true
+ *         description: Numeric ID of the schedule.
  *         schema:
  *           type: integer
+ *           example: 1
  *     responses:
  *       200:
- *         description: The requested schedule
+ *         description: Schedule retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 schedule:
+ *                   $ref: '#/components/schemas/Schedule'
  *       404:
  *         description: Schedule not found
+ *       500:
+ *         description: Failed to fetch schedule
+ *
  *   put:
  *     tags: [Schedules]
  *     summary: Update the trip assigned to a schedule
@@ -307,6 +414,8 @@ router.post('/schedules', createSchedule);
  *       404:
  *         description: Schedule or trip not found
  */
+router.get('/schedules/:id', getScheduleByIdController);
+
 router.put(
     '/schedules/:id',
     requireApiRole('admin'),
@@ -426,10 +535,35 @@ router.post('/bookings', createBookingApi);
 /**
  * @swagger
  * /api/bookings/{id}:
+ *   get:
+ *     tags: [Bookings]
+ *     summary: Get one booking by ID
+ *     description: Administrators can retrieve any booking. Standard users can retrieve only bookings where their email address appears in the passenger list.
+ *     security:
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           example: TEST-BOOKING-001
+ *     responses:
+ *       200:
+ *         description: Booking retrieved successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: The user is not a passenger on this booking
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Failed to fetch booking
+ *
  *   put:
  *     tags: [Bookings]
  *     summary: Update an existing booking
- *     description: Admin-only booking update.
+ *     description: Administrators can update any booking. Standard users can update a booking only when their email address is included in its existing passenger list.
  *     security:
  *       - sessionAuth: []
  *     parameters:
@@ -458,7 +592,7 @@ router.post('/bookings', createBookingApi);
  *                 example: First Class
  *               selectedDay:
  *                 type: string
- *                 example: Monday
+ *                 example: '2026-12-21'
  *               passengers:
  *                 type: array
  *                 items:
@@ -471,7 +605,7 @@ router.post('/bookings', createBookingApi);
  *       401:
  *         description: Authentication required
  *       403:
- *         description: Admin access required
+ *         description: The user is not a passenger on this booking
  *       404:
  *         description: Booking, schedule, or trip not found
  *       500:
@@ -480,7 +614,7 @@ router.post('/bookings', createBookingApi);
  *   delete:
  *     tags: [Bookings]
  *     summary: Delete a booking
- *     description: Admin-only booking deletion.
+ *     description: Administrators can delete any booking. Standard users can delete a booking only when their email address is included in its existing passenger list.
  *     security:
  *       - sessionAuth: []
  *     parameters:
@@ -495,14 +629,14 @@ router.post('/bookings', createBookingApi);
  *       401:
  *         description: Authentication required
  *       403:
- *         description: Admin access required
+ *         description: The user is not a passenger on this booking
  *       404:
  *         description: Booking not found
  *       500:
  *         description: Failed to delete booking
  */
-router.put('/bookings/:id', requireApiRole('admin'), updateBookingApi);
-router.delete('/bookings/:id', requireApiRole('admin'), deleteBookingApi);
+router.put('/bookings/:id', requireApiLogin, updateBookingApi);
+router.delete('/bookings/:id', requireApiLogin, deleteBookingApi);
 
 /**
  * @swagger
@@ -521,6 +655,14 @@ router.delete('/bookings/:id', requireApiRole('admin'), deleteBookingApi);
  *         description: Failed to fetch user bookings
  */
 router.get('/bookings/mine', requireApiLogin, getMyBookings);
+
+// Gets one booking after checking the signed-in user's access.
+// This route is placed after /bookings/mine to avoid matching "mine" as an ID.
+router.get(
+    '/bookings/:id',
+    requireApiLogin,
+    getBookingByIdApi
+);
 
 /**
  * @swagger
