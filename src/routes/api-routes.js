@@ -20,6 +20,7 @@ import {
     getSchedulesForTrip,
     getSchedulesForTripAndMonth,
     getAllSchedulesController,
+    getScheduleByIdController,
     createSchedule,
     updateScheduleTripController
 } from '../controllers/schedules.js';
@@ -44,104 +45,9 @@ import {
     requireApiRole
 } from '../middleware/auth.js';
 
-import {
-    getAllUsers,
-    updateUser,
-    deleteUser
-} from '../controllers/users.js';
-
 const router = Router();
 
 router.use('/users', usersRoutes);
-
-/**
- * @swagger
- * /api/users:
- *   get:
- *     tags: [Users]
- *     summary: Get users accessible to the logged-in administrator
- *     security:
- *       - sessionAuth: []
- *     responses:
- *       200:
- *         description: Users retrieved successfully
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 users:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/User'
- *       401:
- *         description: Authentication required
- *       403:
- *         description: Admin access required
- *       500:
- *         description: Failed to fetch users
- */
-router.get('/users', requireApiRole('admin'), getAllUsers);
-
-/**
- * @swagger
- * /api/users/{id}:
- *   put:
- *     tags: [Users]
- *     summary: Update a user account
- *     security:
- *       - sessionAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/User'
- *     responses:
- *       200:
- *         description: User updated successfully
- *       400:
- *         description: Invalid user information
- *       401:
- *         description: Authentication required
- *       403:
- *         description: Access forbidden
- *       404:
- *         description: User not found
- *       500:
- *         description: Failed to update user
- *
- *   delete:
- *     tags: [Users]
- *     summary: Delete a user account
- *     security:
- *       - sessionAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: User deleted successfully
- *       401:
- *         description: Authentication required
- *       403:
- *         description: Admin access required
- *       404:
- *         description: User not found
- *       500:
- *         description: Failed to delete user
- */
-router.put('/users/:id', requireApiLogin, updateUser);
-router.delete('/users/:id', requireApiRole('admin'), deleteUser);
 
 /**
  * @swagger
@@ -350,11 +256,26 @@ router.get('/trips/:tripId/schedules', (req, res) => {
  *         description: Trip not found
  */
 router.get('/schedules', getAllSchedulesController);
+router.get('/schedules/:id', getScheduleByIdController);
 router.post('/schedules', createSchedule);
 
 /**
  * @swagger
  * /api/schedules/{id}:
+ *   get:
+ *     tags: [Schedules]
+ *     summary: Get a schedule by ID
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: The requested schedule
+ *       404:
+ *         description: Schedule not found
  *   put:
  *     tags: [Schedules]
  *     summary: Update the trip assigned to a schedule

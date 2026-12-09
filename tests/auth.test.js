@@ -242,6 +242,11 @@ describe('Authentication', () => {
         expect(dashboardResponse.text).not.toContain('href="/bookings-admin"');
         expect(dashboardResponse.text).not.toContain('href="/admin/users"');
         expect(dashboardResponse.text).not.toContain('href="/users"');
+        expect(dashboardResponse.text).not.toContain('href="/bookings-admin"');
+        expect(dashboardResponse.text).not.toContain('href="/admin/users"');
+        expect(dashboardResponse.text).toContain('href="/dashboard">Dashboard</a>');
+        expect(dashboardResponse.text)
+            .toContain('<script src="/js/user-dashboard.js" defer></script>');
 
         const bookingsResponse = await agent.get('/api/bookings/mine');
 
