@@ -18,6 +18,7 @@ import {
 
 import { generateBookingReference } from '../includes/helpers.js';
 
+// Weekday names are used to validate schedule availability.
 const validWeekdays = [
     'monday',
     'tuesday',
@@ -28,14 +29,44 @@ const validWeekdays = [
     'sunday'
 ];
 
+// The API always returns ten bookings per page.
 const BOOKINGS_PER_PAGE = 10;
 
-// Normalizes weekday names before comparing them.
+// Normalizes weekday values before comparing them.
 const normalizeDay = (day) => (
     typeof day === 'string' ? day.trim().toLowerCase() : ''
 );
 
-// Returns the valid operating weekdays for a schedule.
+// Normalizes email addresses for ownership comparisons.
+const normalizeEmail = (email) => (
+    typeof email === 'string' ? email.trim().toLowerCase() : ''
+);
+
+// Administrators can manage all bookings.
+// Standard users must appear in the saved passenger list.
+const canManageBooking = (user, booking) => {
+    if (!user || !booking) {
+        return false;
+    }
+
+    if (user.role === 'admin') {
+        return true;
+    }
+
+    const userEmail = normalizeEmail(user.email);
+
+    if (!userEmail || !Array.isArray(booking.passengers)) {
+        return false;
+    }
+
+    return booking.passengers.some(
+        (passenger) => (
+            normalizeEmail(passenger?.email) === userEmail
+        )
+    );
+};
+
+// Returns the valid weekdays configured for a schedule.
 const getAvailableDays = (schedule) => {
     if (!Array.isArray(schedule?.daysOfWeek)) {
         return [];
@@ -48,7 +79,7 @@ const getAvailableDays = (schedule) => {
     );
 };
 
-// Checks whether a schedule is enabled and has operating weekdays.
+// Determines whether a schedule can currently be booked.
 const isScheduleActive = (schedule) => Boolean(
     schedule &&
     schedule.status === true &&
@@ -57,7 +88,7 @@ const isScheduleActive = (schedule) => Boolean(
     schedule.months.length > 0
 );
 
-// Formats a local date as YYYY-MM-DD.
+// Formats a date as YYYY-MM-DD using local date values.
 const formatLocalDate = (date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -66,7 +97,7 @@ const formatLocalDate = (date) => {
     return `${year}-${month}-${day}`;
 };
 
-// Validates a YYYY-MM-DD date without accepting invalid calendar dates.
+// Validates a date string and returns a UTC date.
 const parseTravelDate = (dateString) => {
     if (
         typeof dateString !== 'string' ||
@@ -76,7 +107,6 @@ const parseTravelDate = (dateString) => {
     }
 
     const [year, month, day] = dateString.split('-').map(Number);
-
     const date = new Date(Date.UTC(year, month - 1, day));
 
     if (
@@ -90,7 +120,7 @@ const parseTravelDate = (dateString) => {
     return date;
 };
 
-// Returns the weekday for an actual travel date.
+// Returns the weekday name for a valid travel date.
 const getWeekdayFromDate = (dateString) => {
     const date = parseTravelDate(dateString);
 
@@ -103,7 +133,7 @@ const getWeekdayFromDate = (dateString) => {
     ];
 };
 
-// Generates future operating dates for the next 12 months.
+// Generates available travel dates for the next twelve months.
 const getAvailableTravelDates = (schedule) => {
     const availableDays = getAvailableDays(schedule);
 
@@ -162,7 +192,7 @@ const getAvailableTravelDates = (schedule) => {
     return availableDates;
 };
 
-// Checks whether an actual future date belongs to the schedule.
+// Checks whether a selected date is valid for a schedule.
 const isScheduleDayAvailable = (schedule, selectedDate) => {
     const date = parseTravelDate(selectedDate);
 
@@ -243,7 +273,7 @@ const validatePassengers = (passengers) => {
     return validatedPassengers;
 };
 
-// Checks ticket-class availability for the weekday of a travel date.
+// Confirms that a ticket class is available on the selected weekday.
 const validateTicketClassAvailability = async (
     selectedDate,
     ticketClass
@@ -286,7 +316,7 @@ const validateTicketClassAvailability = async (
     };
 };
 
-// Calculates ticket prices and prepares available ticket options.
+// Calculates ticket prices and prepares the ticket options.
 const buildTicketOptions = (ticketClasses, trip) => (
     ticketClasses.map((ticketClass) => ({
         class: ticketClass.class,
@@ -297,11 +327,10 @@ const buildTicketOptions = (ticketClasses, trip) => (
     }))
 );
 
-// Displays the booking form for a selected train schedule.
+// Displays the booking form for a selected schedule.
 const bookingPage = async (req, res, next) => {
     try {
         const { scheduleId } = req.params;
-
         const schedule = await getScheduleById(scheduleId);
 
         if (!schedule) {
@@ -341,7 +370,7 @@ const bookingPage = async (req, res, next) => {
     }
 };
 
-// Processes the submitted booking form and saves the booking.
+// Processes the submitted booking form.
 const processBookingRequest = async (req, res, next) => {
     try {
         const parsedScheduleId = Number(req.body.scheduleId);
@@ -575,11 +604,10 @@ const createBookingApi = async (req, res) => {
     }
 };
 
-// Displays the saved booking details.
+// Displays saved booking details.
 const confirmationPage = async (req, res, next) => {
     try {
         const { bookingId } = req.params;
-
         const booking = await getBookingById(bookingId);
 
         if (!booking) {
@@ -598,13 +626,16 @@ const confirmationPage = async (req, res, next) => {
 };
 
 // Returns paginated bookings through the API.
+// Administrators receive all bookings; standard users receive
+// only bookings containing their email address.
 const getAllBookings = async (req, res) => {
     try {
         const user = req.session?.user;
 
+        // Require authentication before retrieving bookings.
         if (!user) {
             return res.status(401).json({
-                error: 'Unauthorized. Please sign in.'
+                error: 'Authentication required.'
             });
         }
 
@@ -616,7 +647,7 @@ const getAllBookings = async (req, res) => {
             ? BOOKINGS_PER_PAGE
             : Number(req.query.limit);
 
-        // The dashboard uses a fixed page size of 10 bookings.
+        // Validate pagination values before querying the database.
         if (
             !Number.isSafeInteger(page) ||
             page < 1 ||
@@ -628,7 +659,7 @@ const getAllBookings = async (req, res) => {
             });
         }
 
-        // Validate the optional ticket-class filter.
+        // Validate the optional ticket class filter.
         let ticketClass;
 
         if (req.query.ticketClass !== undefined) {
@@ -644,7 +675,7 @@ const getAllBookings = async (req, res) => {
             ticketClass = req.query.ticketClass.trim();
         }
 
-        // Validate the optional booking start date.
+        // Validate the optional start date filter.
         let startDate;
 
         if (req.query.startDate !== undefined) {
@@ -657,7 +688,7 @@ const getAllBookings = async (req, res) => {
             }
         }
 
-        // Validate the optional booking end date.
+        // Validate the optional end date filter.
         let endDate;
 
         if (req.query.endDate !== undefined) {
@@ -669,11 +700,10 @@ const getAllBookings = async (req, res) => {
                 });
             }
 
-            // Include bookings created at any time on the end date.
             endDate.setUTCHours(23, 59, 59, 999);
         }
 
-        // Prevent an invalid date range.
+        // Prevent a date range where the start is after the end.
         if (startDate && endDate && startDate > endDate) {
             return res.status(400).json({
                 error: 'The start date cannot be later than the end date.'
@@ -682,13 +712,14 @@ const getAllBookings = async (req, res) => {
 
         const isAdmin = user.role === 'admin';
 
+        // A standard user must have an email to identify their bookings.
         if (!isAdmin && !user.email) {
             return res.status(403).json({
                 error: 'Forbidden. Your account cannot access bookings.'
             });
         }
 
-        // Apply filters before pagination and total calculation.
+        // Apply passenger-email filtering to standard users only.
         const { bookings, total } = await getBookings({
             page,
             limit,
@@ -717,20 +748,64 @@ const getAllBookings = async (req, res) => {
     }
 };
 
-// Updates an existing booking through the API.
-// This handler is intended for administrator-only routes.
+// Returns one booking by its reference ID.
+// Administrators can view any booking.
+// Standard users can view only bookings where their email
+// appears in the saved passenger list.
+const getBookingByIdApi = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const user = req.session?.user;
+
+        // Require the user to be signed in.
+        if (!user) {
+            return res.status(401).json({
+                error: 'Authentication required.'
+            });
+        }
+
+        // Find the requested booking.
+        const booking = await getBookingById(id);
+
+        // Return 404 when the booking does not exist.
+        if (!booking) {
+            return res.status(404).json({
+                error: 'Booking not found.'
+            });
+        }
+
+        // Verify the user's permission to view this booking.
+        if (!canManageBooking(user, booking)) {
+            return res.status(403).json({
+                error: 'You can only view bookings where you are a passenger.'
+            });
+        }
+
+        return res.status(200).json({
+            booking
+        });
+    } catch (error) {
+        console.error('Error fetching booking:', error);
+
+        return res.status(500).json({
+            error: 'Failed to fetch booking.'
+        });
+    }
+};
+
+// Updates an existing booking.
+// Passenger-only changes do not require an active schedule.
 const updateBookingApi = async (req, res) => {
     try {
         const { id } = req.params;
+        const user = req.session?.user;
 
-        // Reject missing, non-object, or array request bodies.
-        const requestBody = (
-            req.body &&
-            typeof req.body === 'object' &&
-            !Array.isArray(req.body)
-        )
-            ? req.body
-            : {};
+        // Require authentication before updating a booking.
+        if (!user) {
+            return res.status(401).json({
+                error: 'Authentication required.'
+            });
+        }
 
         const existingBooking = await getBookingById(id);
 
@@ -740,6 +815,23 @@ const updateBookingApi = async (req, res) => {
             });
         }
 
+        // Check ownership against the original saved passengers.
+        if (!canManageBooking(user, existingBooking)) {
+            return res.status(403).json({
+                error: 'You can only update bookings where you are a passenger.'
+            });
+        }
+
+        // Accept only a regular object as the request body.
+        const requestBody = (
+            req.body &&
+            typeof req.body === 'object' &&
+            !Array.isArray(req.body)
+        )
+            ? req.body
+            : {};
+
+        // These are the only fields users may update.
         const allowedFields = [
             'scheduleId',
             'tripId',
@@ -761,15 +853,79 @@ const updateBookingApi = async (req, res) => {
             });
         }
 
-        const updatedData = {
-            scheduleId: requestBody.scheduleId ?? existingBooking.scheduleId,
-            tripId: requestBody.tripId ?? existingBooking.tripId,
-            ticketClass: requestBody.ticketClass ?? existingBooking.ticketClass,
-            selectedDay: requestBody.selectedDay ?? existingBooking.selectedDay,
-            passengers: requestBody.passengers ?? existingBooking.passengers
-        };
+        const updates = {};
 
-        const parsedScheduleId = Number(updatedData.scheduleId);
+        // Validate passenger information when it is supplied.
+        if (Object.hasOwn(requestBody, 'passengers')) {
+            const passengers = validatePassengers(requestBody.passengers);
+
+            if (!passengers) {
+                return res.status(400).json({
+                    error: 'A booking must contain between 1 and 8 passengers with valid names, email addresses, and phone numbers.'
+                });
+            }
+
+            updates.passengers = passengers;
+        }
+
+        // Determine the requested travel details.
+        const submittedScheduleId = Object.hasOwn(
+            requestBody,
+            'scheduleId'
+        )
+            ? String(requestBody.scheduleId)
+            : String(existingBooking.scheduleId);
+
+        const submittedTripId = Object.hasOwn(requestBody, 'tripId')
+            ? String(requestBody.tripId).trim()
+            : String(existingBooking.tripId);
+
+        const submittedTicketClass = Object.hasOwn(
+            requestBody,
+            'ticketClass'
+        )
+            ? normalizeDay(requestBody.ticketClass)
+            : normalizeDay(existingBooking.ticketClass);
+
+        const submittedSelectedDay = Object.hasOwn(
+            requestBody,
+            'selectedDay'
+        )
+            ? String(requestBody.selectedDay).trim()
+            : String(existingBooking.selectedDay);
+
+        // Check whether any travel details have changed.
+        const travelDetailsChanged = (
+            submittedScheduleId !== String(existingBooking.scheduleId) ||
+            submittedTripId !== String(existingBooking.tripId) ||
+            submittedTicketClass !== normalizeDay(existingBooking.ticketClass) ||
+            submittedSelectedDay !== String(existingBooking.selectedDay)
+        );
+
+        // Save passenger-only changes without requiring an active schedule.
+        if (!travelDetailsChanged) {
+            if (!Object.hasOwn(updates, 'passengers')) {
+                return res.status(400).json({
+                    error: 'No booking changes were provided.'
+                });
+            }
+
+            const booking = await updateBooking(id, updates);
+
+            if (!booking) {
+                return res.status(404).json({
+                    error: 'Booking not found.'
+                });
+            }
+
+            return res.status(200).json({
+                message: 'Booking updated successfully.',
+                booking
+            });
+        }
+
+        // Validate the schedule ID before retrieving the schedule.
+        const parsedScheduleId = Number(submittedScheduleId);
 
         if (
             !Number.isSafeInteger(parsedScheduleId) ||
@@ -780,10 +936,7 @@ const updateBookingApi = async (req, res) => {
             });
         }
 
-        if (
-            typeof updatedData.tripId !== 'string' ||
-            !updatedData.tripId.trim()
-        ) {
+        if (!submittedTripId) {
             return res.status(400).json({
                 error: 'A valid trip ID is required.'
             });
@@ -797,9 +950,14 @@ const updateBookingApi = async (req, res) => {
             });
         }
 
-        if (
-            String(schedule.tripId) !== updatedData.tripId.trim()
-        ) {
+        if (!isScheduleActive(schedule)) {
+            return res.status(409).json({
+                error: 'The selected schedule is no longer available.'
+            });
+        }
+
+        // Confirm that the selected schedule belongs to the trip.
+        if (String(schedule.tripId) !== submittedTripId) {
             return res.status(400).json({
                 error: 'The selected schedule does not belong to this trip.'
             });
@@ -813,19 +971,17 @@ const updateBookingApi = async (req, res) => {
             });
         }
 
-        const normalizedDate = typeof updatedData.selectedDay === 'string'
-            ? updatedData.selectedDay.trim()
-            : '';
-
-        if (!isScheduleDayAvailable(schedule, normalizedDate)) {
+        // Confirm that the new travel date is available.
+        if (!isScheduleDayAvailable(schedule, submittedSelectedDay)) {
             return res.status(400).json({
                 error: 'The selected travel date is not available for this schedule.'
             });
         }
 
+        // Confirm that the selected ticket class is available.
         const ticketValidation = await validateTicketClassAvailability(
-            normalizedDate,
-            updatedData.ticketClass
+            submittedSelectedDay,
+            submittedTicketClass
         );
 
         if (ticketValidation.error) {
@@ -834,21 +990,11 @@ const updateBookingApi = async (req, res) => {
             });
         }
 
-        const passengers = validatePassengers(updatedData.passengers);
-
-        if (!passengers) {
-            return res.status(400).json({
-                error: 'A booking must contain between 1 and 8 passengers with valid names, email addresses, and phone numbers.'
-            });
-        }
-
-        const updates = {
-            scheduleId: parsedScheduleId,
-            tripId: schedule.tripId,
-            ticketClass: ticketValidation.ticketClass,
-            selectedDay: ticketValidation.selectedDay,
-            passengers
-        };
+        // Store the validated travel details.
+        updates.scheduleId = parsedScheduleId;
+        updates.tripId = schedule.tripId;
+        updates.ticketClass = ticketValidation.ticketClass;
+        updates.selectedDay = ticketValidation.selectedDay;
 
         const booking = await updateBooking(id, updates);
 
@@ -881,11 +1027,35 @@ const updateBookingApi = async (req, res) => {
     }
 };
 
-// Deletes an existing booking through the API.
-// This handler is intended for administrator-only routes.
+// Deletes an existing booking.
+// Administrators can delete any booking.
+// Standard users can delete bookings where they are saved passengers.
 const deleteBookingApi = async (req, res) => {
     try {
         const { id } = req.params;
+        const user = req.session?.user;
+
+        // Require authentication before deleting a booking.
+        if (!user) {
+            return res.status(401).json({
+                error: 'Authentication required.'
+            });
+        }
+
+        const existingBooking = await getBookingById(id);
+
+        if (!existingBooking) {
+            return res.status(404).json({
+                error: 'Booking not found.'
+            });
+        }
+
+        // Check whether the user is allowed to delete this booking.
+        if (!canManageBooking(user, existingBooking)) {
+            return res.status(403).json({
+                error: 'You can only delete bookings where you are a passenger.'
+            });
+        }
 
         const booking = await deleteBooking(id);
 
@@ -908,10 +1078,10 @@ const deleteBookingApi = async (req, res) => {
     }
 };
 
-// Returns bookings that include the signed-in user as a passenger.
+// Returns the signed-in user's bookings, including passenger details.
 const getMyBookings = async (req, res) => {
     try {
-        const email = req.session?.user?.email;
+        const email = normalizeEmail(req.session?.user?.email);
 
         if (!email) {
             return res.status(401).json({
@@ -921,13 +1091,19 @@ const getMyBookings = async (req, res) => {
 
         const bookings = await findBookingsByPassengerEmail(email);
 
+        // Return a simplified booking object for the passenger dashboard.
         const userBookings = bookings.map((booking) => ({
             id: booking.id,
+            scheduleId: booking.scheduleId,
             tripId: booking.tripId,
             ticketClass: booking.ticketClass,
             selectedDay: booking.selectedDay,
             createdAt: booking.createdAt,
-            passengerCount: booking.passengers.length
+            passengers: booking.passengers,
+            passengerCount: Array.isArray(booking.passengers)
+                ? booking.passengers.length
+                : 0,
+            canManageBooking: true
         }));
 
         return res.status(200).json({
@@ -954,12 +1130,14 @@ const bookingsAdminPage = (req, res) => {
     });
 };
 
+// Export the controller functions used by the application routes.
 export {
     bookingPage,
     processBookingRequest,
     createBookingApi,
     confirmationPage,
     getAllBookings,
+    getBookingByIdApi,
     getMyBookings,
     bookingsAdminPage,
     updateBookingApi,

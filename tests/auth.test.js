@@ -258,7 +258,12 @@ describe('Authentication', () => {
             passengerCount: 2
         });
 
-        expect(bookingsResponse.body.bookings[0].passengers).toBeUndefined();
+        // The matching booking includes its passenger details for dashboard editing.
+        expect(bookingsResponse.body.bookings[0].passengers).toHaveLength(2);
+        expect(bookingsResponse.body.bookings[0].passengers[0]).toMatchObject({
+            firstName: 'Dashboard',
+            email: 'DASHBOARD@example.com'
+        });
     });
 
     test('shows signed-out and admin navigation links appropriately', async () => {
