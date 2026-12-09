@@ -20,6 +20,7 @@ import {
     getSchedulesForTrip,
     getSchedulesForTripAndMonth,
     getAllSchedulesController,
+    getScheduleByIdController,
     createSchedule,
     updateScheduleTripController
 } from '../controllers/schedules.js';
@@ -255,11 +256,26 @@ router.get('/trips/:tripId/schedules', (req, res) => {
  *         description: Trip not found
  */
 router.get('/schedules', getAllSchedulesController);
+router.get('/schedules/:id', getScheduleByIdController);
 router.post('/schedules', createSchedule);
 
 /**
  * @swagger
  * /api/schedules/{id}:
+ *   get:
+ *     tags: [Schedules]
+ *     summary: Get a schedule by ID
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: The requested schedule
+ *       404:
+ *         description: Schedule not found
  *   put:
  *     tags: [Schedules]
  *     summary: Update the trip assigned to a schedule
