@@ -1,4 +1,5 @@
-// Import Vitest tools for grouping tests, checking results, and defining test cases.
+// Import Vitest tools for grouping tests, checking results,
+// and defining test cases.
 import { describe, expect, test } from 'vitest';
 
 // Supertest allows us to send HTTP requests to the Express application.
@@ -7,12 +8,12 @@ import request from 'supertest';
 // Import the Express application so the tests can access its routes.
 import app from '../app.js';
 
-// Import the function used to create test users in the database.
+// Import the User model and the function used to create test users.
 import User from '../src/models/schemas/users.js';
 import { createUser } from '../src/models/users.js';
 
 // Creates a user account and signs in using the application's login route.
-// The returned agent keeps the login session for subsequent authenticated requests.
+// The returned agent keeps the login session for subsequent requests.
 const createAndSignIn = async ({
     displayName,
     username,
@@ -35,37 +36,39 @@ const createAndSignIn = async ({
     const response = await agent
         .post('/login')
         .type('form')
-        .send({ identifier: username, password: 'password123' });
+        .send({
+            identifier: username,
+            password: 'password123'
+        });
 
-    // A 302 response confirms that the login route redirected after successful login.
+    // A 302 response confirms that the login route redirected after login.
     expect(response.status).toBe(302);
 
-    // Return the authenticated agent so it can access protected routes.
+    // Return the authenticated agent for subsequent protected requests.
     return agent;
 };
 
 // Group all integration tests for the User API.
 describe('User API', () => {
 
-    // Verify that users cannot access the users API without signing in.
-describe('Users API', () => {
+    // Verify that users cannot access the API without signing in.
     test('requires authentication to list users', async () => {
-        // Send a request without creating an authenticated session.
+        // Send a request without an authenticated session.
         const response = await request(app).get('/api/users');
 
         // The API should reject unauthenticated requests.
         expect(response.status).toBe(401);
     });
 
-    // Verify that administrators can retrieve users with sorting and pagination.
-    // Also confirm that sensitive password hashes are not included in the response.
+    // Verify that administrators can retrieve users with sorting
+    // and pagination without exposing password hashes.
     test('returns users sorted and paginated without password hashes', async () => {
         // Create and sign in as an administrator.
-    test('limits regular users to their own account', async () => {
         const agent = await createAndSignIn({
-            displayName: 'Regular User',
-            username: 'regular',
-            email: 'regular@example.com'
+            displayName: 'Admin User',
+            username: 'admin',
+            email: 'admin@example.com',
+            roleName: 'admin'
         });
 
         // Create two additional users to test sorting and pagination.
@@ -85,13 +88,6 @@ describe('Users API', () => {
 
         // Request the first page with two users per page.
         const response = await agent.get('/api/users?page=1&limit=2');
-            displayName: 'Other User',
-            username: 'other',
-            email: 'other@example.com',
-            password: 'password123'
-        });
-
-        const response = await agent.get('/api/users');
 
         // Confirm that the request was successful.
         expect(response.status).toBe(200);
@@ -118,12 +114,16 @@ describe('Users API', () => {
         // Request the second page to check that the remaining user is returned.
         const secondPage = await agent.get('/api/users?page=2&limit=2');
 
+        expect(secondPage.status).toBe(200);
+
         expect(secondPage.body.users.map((user) => user.username)).toEqual([
             'zoe'
         ]);
 
-        // Request users without pagination parameters to verify the default values.
+        // Request users without pagination parameters to verify default values.
         const defaultPage = await agent.get('/api/users');
+
+        expect(defaultPage.status).toBe(200);
 
         expect(defaultPage.body).toMatchObject({
             page: 1,
@@ -131,6 +131,40 @@ describe('Users API', () => {
             total: 3,
             totalPages: 1
         });
+    });
+
+    // Verify that regular users can only retrieve their own account information.
+    test('limits regular users to their own account', async () => {
+        // Create and sign in as a regular user.
+        const agent = await createAndSignIn({
+            displayName: 'Regular User',
+            username: 'regular',
+            email: 'regular@example.com'
+        });
+
+        // Create another account to confirm it is not exposed.
+        await createUser({
+            displayName: 'Other User',
+            username: 'other',
+            email: 'other@example.com',
+            password: 'password123'
+        });
+
+        // Request the users endpoint using the regular user's session.
+        const response = await agent.get('/api/users');
+
+        expect(response.status).toBe(200);
+
+        // The API should return only the signed-in user's account.
+        expect(response.body).toMatchObject({
+            total: 1,
+            totalPages: 1
+        });
+
+        // Confirm that the returned account belongs to the signed-in user.
+        expect(response.body.users.map((user) => user.username)).toEqual([
+            'regular'
+        ]);
     });
 
     // Verify that administrators can filter users by role and search text.
@@ -159,7 +193,7 @@ describe('Users API', () => {
             password: 'password123'
         });
 
-        // Search using uppercase letters to verify that matching is case-insensitive.
+        // Search using uppercase letters to verify case-insensitive matching.
         const filtered = await agent.get(
             '/api/users?role=user&search=RIVER'
         );
@@ -174,7 +208,7 @@ describe('Users API', () => {
 
         expect(filtered.body.users[0].username).toBe('river');
 
-        // Search for a plus sign to verify that special regex characters are escaped.
+        // Search for a plus sign to verify special regex characters are escaped.
         const escaped = await agent.get('/api/users?search=%2B');
 
         expect(escaped.status).toBe(200);
@@ -185,68 +219,34 @@ describe('Users API', () => {
         ]);
     });
 
-    // Verify that regular users can only retrieve their own account information.
-    test('limits regular users to their own account', async () => {
-        // Create and sign in as a regular user.
-        const agent = await createAndSignIn({
-        expect(response.body.users.map((user) => user.username)).toEqual([
-            'regular'
-        ]);
-    });
-
+    // Verify that signed-in users can access the user management page
+    // and signed-out users are redirected to the login page.
     test('allows signed-in users to view user management and redirects signed-out users', async () => {
+        // Request the page without signing in.
         const signedOutResponse = await request(app).get('/users');
+
         expect(signedOutResponse.status).toBe(302);
         expect(signedOutResponse.headers.location).toBe('/login');
 
+        // Sign in as a regular user.
         const agent = await createAndSignIn({
             displayName: 'Regular User',
             username: 'regular',
             email: 'regular@example.com'
         });
+
+        // Request the user management page.
         const response = await agent.get('/users');
 
         expect(response.status).toBe(200);
+
+        // Confirm that the user edit form is present.
         expect(response.text).toContain('id="user-edit-form"');
     });
 
-    test('enforces account ownership for updates and allows an admin to delete users', async () => {
-        const ownerAgent = await createAndSignIn({
-            displayName: 'Regular User',
-            username: 'regular',
-            email: 'regular@example.com'
-        });
-
-        // Create another account to confirm that it is not exposed.
-        await createUser({
-        const owner = await User.findOne({ username: 'regular' });
-        const otherUser = await createUser({
-            displayName: 'Other User',
-            username: 'other',
-            email: 'other@example.com',
-            password: 'password123'
-        });
-
-        // Request the users endpoint using the regular user's session.
-        const response = await agent.get('/api/users');
-
-        expect(response.status).toBe(200);
-
-        // The API should return only one account for this regular user.
-        expect(response.body).toMatchObject({
-            total: 1,
-            totalPages: 1
-        });
-
-        // Confirm that the returned account belongs to the signed-in user.
-        expect(response.body.users.map((user) => user.username)).toEqual([
-            'regular'
-        ]);
-    });
-
-    // Verify that signed-in users can access the user management page.
-    // The page should contain the filters and pagination controls.
-    test('renders the user management page at /users for signed-in users', async () => {
+    // Verify that the administrator user management page includes
+    // the role filter, search input, and pagination controls.
+    test('renders user management filters and pagination controls', async () => {
         // Sign in as an administrator.
         const agent = await createAndSignIn({
             displayName: 'Admin User',
@@ -260,7 +260,7 @@ describe('Users API', () => {
 
         expect(response.status).toBe(200);
 
-        // Confirm that the role filter is present in the rendered HTML.
+        // Confirm that the role filter is present.
         expect(response.text).toContain('id="users-role-filter"');
 
         // Confirm that the search input is present.
@@ -283,23 +283,6 @@ describe('Users API', () => {
     ])('rejects invalid query parameters: %s', async (query) => {
         // Sign in as an administrator so authentication does not affect validation.
         const agent = await createAndSignIn({
-        const forbiddenUpdate = await ownerAgent
-            .put(`/api/users/${otherUser.id}`)
-            .send({ displayName: 'Changed by another user' });
-        expect(forbiddenUpdate.status).toBe(403);
-
-        const forbiddenDelete = await ownerAgent.delete(
-            `/api/users/${otherUser.id}`
-        );
-        expect(forbiddenDelete.status).toBe(403);
-
-        const ownUpdate = await ownerAgent
-            .put(`/api/users/${owner.id}`)
-            .send({ displayName: 'Updated Regular User' });
-        expect(ownUpdate.status).toBe(200);
-        expect(ownUpdate.body.user.displayName).toBe('Updated Regular User');
-
-        const adminAgent = await createAndSignIn({
             displayName: 'Admin User',
             username: 'admin',
             email: 'admin@example.com',
@@ -311,9 +294,74 @@ describe('Users API', () => {
 
         // Invalid pagination values should return 400 Bad Request.
         expect(response.status).toBe(400);
+    });
+
+    // Verify that regular users cannot update or delete another user's account.
+    // Also verify that users can update their own account and administrators
+    // can delete other users.
+    test('enforces account ownership for updates and allows an admin to delete users', async () => {
+        // Create and sign in as a regular user.
+        const ownerAgent = await createAndSignIn({
+            displayName: 'Regular User',
+            username: 'regular',
+            email: 'regular@example.com'
+        });
+
+        // Create another account to test ownership restrictions.
+        await createUser({
+            displayName: 'Other User',
+            username: 'other',
+            email: 'other@example.com',
+            password: 'password123'
+        });
+
+        // Retrieve both user records so their database IDs can be used.
+        const owner = await User.findOne({ username: 'regular' });
+        const otherUser = await User.findOne({ username: 'other' });
+
+        // Confirm that both accounts were created.
+        expect(owner).not.toBeNull();
+        expect(otherUser).not.toBeNull();
+
+        // Attempt to update another user's account.
+        const forbiddenUpdate = await ownerAgent
+            .put(`/api/users/${otherUser.id}`)
+            .send({
+                displayName: 'Changed by another user'
+            });
+
+        expect(forbiddenUpdate.status).toBe(403);
+
+        // Attempt to delete another user's account.
+        const forbiddenDelete = await ownerAgent.delete(
+            `/api/users/${otherUser.id}`
+        );
+
+        expect(forbiddenDelete.status).toBe(403);
+
+        // Update the signed-in user's own account.
+        const ownUpdate = await ownerAgent
+            .put(`/api/users/${owner.id}`)
+            .send({
+                displayName: 'Updated Regular User'
+            });
+
+        expect(ownUpdate.status).toBe(200);
+        expect(ownUpdate.body.user.displayName).toBe('Updated Regular User');
+
+        // Sign in as an administrator.
+        const adminAgent = await createAndSignIn({
+            displayName: 'Admin User',
+            username: 'admin',
+            email: 'admin@example.com',
+            roleName: 'admin'
+        });
+
+        // Confirm that an administrator can delete another user's account.
         const deleteResponse = await adminAgent.delete(
             `/api/users/${otherUser.id}`
         );
+
         expect(deleteResponse.status).toBe(200);
     });
 });
