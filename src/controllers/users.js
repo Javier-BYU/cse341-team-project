@@ -1,10 +1,14 @@
 
 import {
     getUsers as findUsers,
-    getUserById as findUserById,
     updateUser as updateUserRecord,
     deleteUser as deleteUserRecord
 } from '../models/users.js';
+
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 100;
+const VALID_ROLES = new Set(['admin', 'user']);
 
 const parsePositiveInteger = (value, defaultValue) => {
     if (value === undefined) {
@@ -16,7 +20,6 @@ const parsePositiveInteger = (value, defaultValue) => {
     }
 
     const parsedValue = Number(value);
-
     return Number.isSafeInteger(parsedValue) && parsedValue > 0
         ? parsedValue
         : null;
@@ -30,39 +33,46 @@ const canManageUser = (req, userId) => (
     isAdmin(req) || req.session.user.id === userId
 );
 
-// Returns a filtered page of users within the signed-in user's access scope.
+// Returns a page of users within the signed-in user's access scope.
 const getAllUsers = async (req, res) => {
-    const page = parsePositiveInteger(req.query.page, 1);
-    const limit = parsePositiveInteger(req.query.limit, 10);
+    const page = parsePositiveInteger(req.query.page, DEFAULT_PAGE);
+    const requestedLimit = parsePositiveInteger(
+        req.query.limit,
+        DEFAULT_LIMIT
+    );
     const { role, search } = req.query;
 
     if (
         page === null ||
-        limit === null ||
-        !Number.isSafeInteger((page - 1) * limit) ||
-        (role !== undefined && typeof role !== 'string') ||
+        requestedLimit === null ||
+        !Number.isSafeInteger(
+            (page - 1) * Math.min(requestedLimit, MAX_LIMIT)
+        ) ||
+        (role !== undefined &&
+            (typeof role !== 'string' ||
+                (role !== '' && !VALID_ROLES.has(role)))) ||
         (search !== undefined && typeof search !== 'string')
     ) {
         return res.status(400).json({
-            error: 'page and limit must be positive integers; role and search must be strings.'
+            error: 'Invalid pagination, role, or search parameters.'
         });
     }
 
+    const limit = Math.min(requestedLimit, MAX_LIMIT);
+
     try {
-        const filters = {
+        const { users, total } = await findUsers(page, limit, {
             role: role || undefined,
             search: search || undefined,
             userId: isAdmin(req) ? undefined : req.session.user.id
-        };
-        const { users, total } = await findUsers(page, limit, filters);
-        const totalPages = Math.max(1, Math.ceil(total / limit));
+        });
 
         return res.status(200).json({
             users,
             page,
             limit,
             total,
-            totalPages
+            totalPages: Math.max(1, Math.ceil(total / limit))
         });
     } catch (error) {
         console.error('Error fetching users:', error);
