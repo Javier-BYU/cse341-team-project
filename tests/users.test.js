@@ -448,4 +448,55 @@ describe('Users API', () => {
         expect(await User.exists({ _id: owner.id })).toBeNull();
     });
 
+    test('returns an empty result and zero total when search has no matches', async () => {
+        const adminAgent = await createAndSignIn({
+            displayName: 'Search Admin',
+            username: 'search-admin',
+            email: 'search-admin@example.com',
+            roleName: 'admin'
+        });
+
+        const response = await adminAgent.get(
+            '/api/users?search=not-a-real-user'
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+            users: [],
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1
+        });
+    });
+
+    test.each([
+        ['display name', 'Distinctive Name'],
+        ['username', 'unique-handle'],
+        ['email', 'mailneedle']
+    ])('searches users by %s', async (_field, search) => {
+        const adminAgent = await createAndSignIn({
+            displayName: 'Search Admin',
+            username: 'search-admin',
+            email: 'search-admin@example.com',
+            roleName: 'admin'
+        });
+        const target = await createUser({
+            displayName: 'Distinctive Name',
+            username: 'unique-handle',
+            email: 'mailneedle@example.com',
+            password: 'password123'
+        });
+
+        const response = await adminAgent.get(
+            `/api/users?search=${encodeURIComponent(search)}`
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.total).toBe(1);
+        expect(response.body.users.map((user) => user._id)).toEqual([
+            target.id
+        ]);
+    });
+
 });
