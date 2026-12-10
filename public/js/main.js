@@ -183,61 +183,124 @@ const hookTrainsCatalog = async () => {
     const templateEl = document.getElementById('train-card-template');
     const loadingEl = document.getElementById('trains-loading');
     const errorEl = document.getElementById('trains-error');
+    const emptyEl = document.getElementById('trains-empty');
+    const previousButton = document.getElementById('trains-previous');
+    const nextButton = document.getElementById('trains-next');
+    const pageIndicator = document.getElementById('trains-page-indicator');
 
-    if (!listEl || !templateEl) {
+    if (
+        !listEl || !templateEl || !previousButton || !nextButton || !pageIndicator
+    ) {
         return;
     }
 
-    try {
-        const response = await fetch('/api/trains');
+    let currentPage = 1;
+    let totalPages = 1;
+    let activeRequest;
 
-        if (!response.ok) {
-            throw new Error(`Failed to load trains (${response.status})`);
+    const updatePagination = () => {
+        pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
+        previousButton.disabled = currentPage <= 1;
+        nextButton.disabled = currentPage >= totalPages;
+    };
+
+    const loadTrains = async (page) => {
+        if (activeRequest) {
+            activeRequest.abort();
         }
 
-        const payload = await response.json();
-        const trains = payload.trains || [];
-        const fragment = document.createDocumentFragment();
-
-        trains.forEach((train) => {
-            const card = templateEl.content.cloneNode(true);
-            const imageEl = card.querySelector('[data-field="image"]');
-
-            imageEl.src = train.imageUrl;
-            imageEl.alt = train.imageAlt || `${train.name} train`;
-
-            card.querySelector('[data-field="name"]').textContent = train.name;
-            card.querySelector('[data-field="operator"]').textContent = train.operator;
-            card.querySelector('[data-field="type"]').textContent = train.type;
-            card.querySelector('[data-field="speed"]').textContent =
-                `${train.maxSpeedKmh} km/h`;
-            card.querySelector('[data-field="seats"]').textContent =
-                `${train.capacity} seats`;
-            card.querySelector('[data-field="power"]').textContent = train.powerSource;
-            card.querySelector('[data-field="description"]').textContent = train.description;
-            card.querySelector('[data-field="best-for"]').textContent = train.bestFor;
-
-            fragment.appendChild(card);
-        });
-
-        listEl.replaceChildren(fragment);
-
-        if (loadingEl) {
-            loadingEl.hidden = true;
+        activeRequest = new AbortController();
+        const request = activeRequest;
+        const wasInitiallyEmpty = listEl.childElementCount === 0;
+        if (loadingEl && wasInitiallyEmpty) {
+            loadingEl.hidden = false;
         }
-    } catch (error) {
-        console.error('Unable to load trains:', error);
-
-        if (loadingEl) {
-            loadingEl.hidden = true;
-        }
-
         if (errorEl) {
-            errorEl.hidden = false;
-            errorEl.textContent =
-                'Unable to load trains right now. Please try again in a moment.';
+            errorEl.hidden = true;
         }
-    }
+        if (emptyEl) {
+            emptyEl.hidden = true;
+        }
+        previousButton.disabled = true;
+        nextButton.disabled = true;
+
+        try {
+            const response = await fetch(`/api/trains?page=${page}&limit=10`, {
+                signal: request.signal
+            });
+
+            if (!response.ok) {
+                throw new Error(`Failed to load trains (${response.status})`);
+            }
+
+            const payload = await response.json();
+            if (request !== activeRequest) {
+                return;
+            }
+            const trains = Array.isArray(payload.trains) ? payload.trains : [];
+            currentPage = payload.page;
+            totalPages = payload.totalPages;
+            const fragment = document.createDocumentFragment();
+
+            trains.forEach((train) => {
+                const card = templateEl.content.cloneNode(true);
+                const imageEl = card.querySelector('[data-field="image"]');
+
+                imageEl.src = train.imageUrl || '';
+                imageEl.alt = train.imageAlt || `${train.name} train`;
+
+                card.querySelector('[data-field="name"]').textContent = train.name || '';
+                card.querySelector('[data-field="operator"]').textContent = train.operator || '';
+                card.querySelector('[data-field="type"]').textContent = train.type || '';
+                card.querySelector('[data-field="speed"]').textContent =
+                    `${train.maxSpeedKmh ?? ''} km/h`;
+                card.querySelector('[data-field="seats"]').textContent =
+                    `${train.capacity ?? ''} seats`;
+                card.querySelector('[data-field="power"]').textContent = train.powerSource || '';
+                card.querySelector('[data-field="description"]').textContent = train.description || '';
+                card.querySelector('[data-field="best-for"]').textContent = train.bestFor || '';
+
+                fragment.appendChild(card);
+            });
+
+            listEl.replaceChildren(fragment);
+            if (emptyEl) {
+                emptyEl.hidden = trains.length > 0;
+            }
+            updatePagination();
+        } catch (error) {
+            if (error.name === 'AbortError' || request !== activeRequest) {
+                return;
+            }
+            console.error('Unable to load trains:', error);
+
+            if (errorEl) {
+                errorEl.hidden = false;
+                errorEl.textContent =
+                    'Unable to load trains right now. Please try again in a moment.';
+            }
+        } finally {
+            if (request === activeRequest) {
+                if (loadingEl) {
+                    loadingEl.hidden = true;
+                }
+                updatePagination();
+            }
+        }
+    };
+
+    previousButton.addEventListener('click', () => {
+        if (currentPage > 1) {
+            loadTrains(currentPage - 1);
+        }
+    });
+    nextButton.addEventListener('click', () => {
+        if (currentPage < totalPages) {
+            loadTrains(currentPage + 1);
+        }
+    });
+
+    await loadTrains(1);
 };
 
 document.addEventListener('DOMContentLoaded', () => {
