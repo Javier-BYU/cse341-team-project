@@ -1,8 +1,16 @@
+// Import Vitest tools for grouping tests, checking results, and defining test cases.
 import { describe, expect, test } from 'vitest';
+
+// Supertest allows us to send HTTP requests to the Express application.
 import request from 'supertest';
+
+// Import the Express application so the tests can access its routes.
 import app from '../app.js';
+
+// Import the generated Swagger documentation specification.
 import swaggerSpec from '../src/config/swagger.js';
 
+// Group all tests related to retrieving trip schedules.
 describe('GET /api/trips/:tripId/schedules', () => {
   test('returns all schedules for a trip', async () => {
     const response = await request(app).get('/api/trips/alpine-panorama/schedules');

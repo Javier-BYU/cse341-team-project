@@ -1,3 +1,4 @@
+
 import express from 'express';
 import session from 'express-session';
 import { describe, expect, test } from 'vitest';
@@ -12,17 +13,25 @@ import { createUser } from '../src/models/users.js';
 import { createBooking } from '../src/models/bookings.js';
 
 const apiApp = express();
+
 apiApp.use(session({
     secret: 'test-session-secret',
     resave: false,
     saveUninitialized: false
 }));
+
 apiApp.get('/set-role/:role', (req, res) => {
     req.session.user = { role: req.params.role };
     return res.sendStatus(204);
 });
-apiApp.get('/protected', requireApiLogin, (req, res) => res.json({ ok: true }));
-apiApp.get('/admin', requireApiRole('admin'), (req, res) => res.json({ ok: true }));
+
+apiApp.get('/protected', requireApiLogin, (req, res) => {
+    return res.json({ ok: true });
+});
+
+apiApp.get('/admin', requireApiRole('admin'), (req, res) => {
+    return res.json({ ok: true });
+});
 
 describe('Authentication', () => {
     test('creates both standard roles during database connection', async () => {
@@ -30,11 +39,15 @@ describe('Authentication', () => {
         const db = getDb();
         const roles = await db.collection('roles').find({}).toArray();
 
-        expect(roles.map((role) => role.name).sort()).toEqual(['admin', 'user']);
+        expect(roles.map((role) => role.name).sort()).toEqual([
+            'admin',
+            'user'
+        ]);
     });
 
     test('registers a user with a hashed password and logs in', async () => {
         const agent = request.agent(app);
+
         const registerResponse = await agent
             .post('/register')
             .type('form')
@@ -49,7 +62,10 @@ describe('Authentication', () => {
         expect(registerResponse.status).toBe(302);
         expect(registerResponse.headers.location).toBe('/login?registered=1');
 
-        const user = await User.findOne({ username: 'testuser' }).select('+passwordHash').lean();
+        const user = await User.findOne({ username: 'testuser' })
+            .select('+passwordHash')
+            .lean();
+
         expect(user.passwordHash).not.toBe('password123');
         expect(user.passwordHash).toContain(':');
         expect(user.role).toBeDefined();
@@ -57,7 +73,10 @@ describe('Authentication', () => {
         const loginResponse = await agent
             .post('/login')
             .type('form')
-            .send({ identifier: 'testuser', password: 'password123' });
+            .send({
+                identifier: 'testuser',
+                password: 'password123'
+            });
 
         expect(loginResponse.status).toBe(302);
         expect(loginResponse.headers.location).toBe('/dashboard');
@@ -72,12 +91,17 @@ describe('Authentication', () => {
         });
 
         const agent = request.agent(app);
+
         await agent
             .post('/login')
             .type('form')
-            .send({ identifier: 'regularuser', password: 'password123' });
+            .send({
+                identifier: 'regularuser',
+                password: 'password123'
+            });
 
         const response = await agent.get('/admin');
+
         expect(response.status).toBe(302);
         expect(response.headers.location).toBe('/403');
     });
@@ -92,24 +116,33 @@ describe('Authentication', () => {
         });
 
         const agent = request.agent(app);
+
         const loginResponse = await agent
             .post('/login')
             .type('form')
-            .send({ identifier: 'adminuser', password: 'password123' });
+            .send({
+                identifier: 'adminuser',
+                password: 'password123'
+            });
 
         expect(loginResponse.headers.location).toBe('/admin');
+
         const response = await agent.get('/admin');
+
         expect(response.status).toBe(200);
         expect(response.text).toContain('Welcome to the Admin Dashboard');
     });
 
     test('redirects signed-out users to login and logs users out', async () => {
         const agent = request.agent(app);
+
         const pageResponse = await agent.get('/admin');
+
         expect(pageResponse.status).toBe(302);
         expect(pageResponse.headers.location).toBe('/login');
 
         const dashboardResponse = await agent.get('/dashboard');
+
         expect(dashboardResponse.status).toBe(302);
         expect(dashboardResponse.headers.location).toBe('/login');
 
@@ -119,16 +152,22 @@ describe('Authentication', () => {
             email: 'logout@example.com',
             password: 'password123'
         });
+
         await agent
             .post('/login')
             .type('form')
-            .send({ identifier: 'logoutuser', password: 'password123' });
+            .send({
+                identifier: 'logoutuser',
+                password: 'password123'
+            });
 
         const logoutResponse = await agent.post('/logout');
+
         expect(logoutResponse.status).toBe(302);
         expect(logoutResponse.headers.location).toBe('/');
 
         const afterLogoutResponse = await agent.get('/admin');
+
         expect(afterLogoutResponse.headers.location).toBe('/login');
     });
 
@@ -161,6 +200,7 @@ describe('Authentication', () => {
                 }
             ]
         });
+
         await createBooking({
             id: 'OTHER-BOOKING',
             scheduleId: 2,
@@ -178,12 +218,17 @@ describe('Authentication', () => {
         });
 
         const agent = request.agent(app);
+
         await agent
             .post('/login')
             .type('form')
-            .send({ identifier: 'dashboarduser', password: 'password123' });
+            .send({
+                identifier: 'dashboarduser',
+                password: 'password123'
+            });
 
         const dashboardResponse = await agent.get('/dashboard');
+
         expect(dashboardResponse.status).toBe(200);
         expect(dashboardResponse.text).toContain('Welcome, Dashboard User.');
         expect(dashboardResponse.text).not.toContain('href="/bookings-admin"');
@@ -193,21 +238,33 @@ describe('Authentication', () => {
             .toContain('<script src="/js/user-dashboard.js" defer></script>');
 
         const bookingsResponse = await agent.get('/api/bookings/mine');
+
         expect(bookingsResponse.status).toBe(200);
         expect(bookingsResponse.body.bookings).toHaveLength(1);
+
         expect(bookingsResponse.body.bookings[0]).toMatchObject({
             id: 'MATCHING-BOOKING',
             passengerCount: 2
         });
+
         expect(bookingsResponse.body.bookings[0].passengers).toBeUndefined();
     });
 
     test('shows signed-out and admin navigation links appropriately', async () => {
         const signedOutResponse = await request(app).get('/');
-        expect(signedOutResponse.text).toContain('href="/login">Log in</a>');
-        expect(signedOutResponse.text).toContain('href="/register">Register</a>');
-        expect(signedOutResponse.text).not.toContain('href="/dashboard">Dashboard</a>');
-        expect(signedOutResponse.text).not.toContain('href="/logout">Log out</a>');
+
+        expect(signedOutResponse.text).toContain(
+            'href="/login">Log in</a>'
+        );
+        expect(signedOutResponse.text).toContain(
+            'href="/register">Register</a>'
+        );
+        expect(signedOutResponse.text).not.toContain(
+            'href="/dashboard">Dashboard</a>'
+        );
+        expect(signedOutResponse.text).not.toContain(
+            'href="/logout">Log out</a>'
+        );
 
         await createUser({
             displayName: 'Navigation Admin',
@@ -216,36 +273,58 @@ describe('Authentication', () => {
             password: 'password123',
             roleName: 'admin'
         });
+
         const agent = request.agent(app);
+
         await agent
             .post('/login')
             .type('form')
-            .send({ identifier: 'navigationadmin', password: 'password123' });
+            .send({
+                identifier: 'navigationadmin',
+                password: 'password123'
+            });
 
         const signedInResponse = await agent.get('/');
+
         expect(signedInResponse.text).toContain('href="/admin">Dashboard</a>');
         expect(signedInResponse.text).toContain('href="/logout">Log out</a>');
-        expect(signedInResponse.text).not.toContain('href="/login">Log in</a>');
-        expect(signedInResponse.text).not.toContain('href="/register">Register</a>');
+        expect(signedInResponse.text).not.toContain(
+            'href="/login">Log in</a>'
+        );
+        expect(signedInResponse.text).not.toContain(
+            'href="/register">Register</a>'
+        );
     });
 
     test('returns API authentication and authorization errors', async () => {
         const signedOutResponse = await request(apiApp).get('/protected');
+
         expect(signedOutResponse.status).toBe(401);
-        expect(signedOutResponse.body).toEqual({ error: 'Authentication required.' });
+        expect(signedOutResponse.body).toEqual({
+            error: 'Authentication required.'
+        });
 
         const agent = request.agent(apiApp);
+
         await agent.get('/set-role/user');
+
         const forbiddenResponse = await agent.get('/admin');
+
         expect(forbiddenResponse.status).toBe(403);
-        expect(forbiddenResponse.body).toEqual({ error: 'Forbidden.' });
+        expect(forbiddenResponse.body).toEqual({
+            error: 'Forbidden.'
+        });
 
         await agent.get('/set-role/admin');
+
         const authorizedResponse = await agent.get('/admin');
+
         expect(authorizedResponse.status).toBe(200);
         expect(authorizedResponse.body).toEqual({ ok: true });
 
-        const signedOutBookingsResponse = await request(app).get('/api/bookings/mine');
+        const signedOutBookingsResponse = await request(app)
+            .get('/api/bookings/mine');
+
         expect(signedOutBookingsResponse.status).toBe(401);
     });
 });
